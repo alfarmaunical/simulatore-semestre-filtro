@@ -65,7 +65,7 @@ function setMe(c){ME=c;lsSet(CKEY,c);}
 function newCode(){const A="ACDEFHJKLMNPRTUVWXY3479";let c;do{c="AF-";for(let i=0;i<4;i++)c+=A[Math.floor(Math.random()*A.length)];}while(P.pr[c]);return c;}
 function whoCreate(){const i=$("#who-n");const n=(i&&i.value||"").trim().replace(/\s+/g," ").slice(0,40);if(!n){if(i){i.focus();i.classList.add("bad");}return;}
   const ok=!!($("#who-ok")&&$("#who-ok").checked);const c=newCode();P.pr[c]={n,t:Date.now(),ok};setMe(c);save();view.who.step="code";view.who.code=c;renderWho();}
-function whoHTML(){const w=view.who;if(!w)return "";const S=w.next==="day"?"Simulazione stile esame · "+w.prefs.subs.map(sname).map(esc).join(", "):w.s?esc(SUBJ[w.s].name)+(w.next==="examHard"?" · difficile":""):"";let b;
+function whoHTML(){const w=view.who;if(!w)return "";const S=w.next==="day"?"Simulazione stile esame · "+w.prefs.subs.map(sname).map(esc).join(", "):w.s?esc(SUBJ[w.s].name)+(w.next==="examHard"?" · difficile":w.next==="examUff"?" · prova ufficiale del 10 dicembre":w.next==="examStile"?" · stile 1° appello":""):"";let b;
   if(w.step==="confirm"){const p=P.pr[ME];b=`<p>Stai per iniziare la simulazione come:</p><div class="who-me"><b>${esc(p.n)}</b><span class="code">${esc(ME)}</span></div>
     ${ONLINE?`<label class="consent"><input type="checkbox" data-act="whoConsent" ${p.ok?"checked":""}><span>Invia i miei risultati all'associazione ALFARMA e partecipa alla graduatoria generale (<button class="linkish" data-act="whoPrivacy">informativa</button>)</span></label>`:""}
     <div class="row"><button class="btn primary" data-act="whoGo">Sì, inizia</button><button class="btn" data-act="whoOther">Sono un'altra persona</button></div>`;}
@@ -296,13 +296,17 @@ function buildExam(s,hard){
   const byU=(a,b)=>a.u-b.u;
   return mc.sort(byU).concat(fi.sort(byU));}
 
+function ufItems(s){return BY[s].filter(q=>q.uf).sort((a,b)=>a.uf-b.uf);}
+function saItems(s){const L=BY[s].filter(q=>q.sa);return L.filter(q=>q.t==="mc").concat(L.filter(q=>q.t==="fill"));}
+const APP2=new Date(2027,0,11,11,0);
+function daysTo(d){return Math.max(0,Math.ceil((d-Date.now())/86400000));}
 /* ------------------------------------------------------------------ state */
 let view={name:"home"};let tick=null;
 
 function go(v){view=v;clearInterval(tick);render();window.scrollTo(0,0);}
 
 /* ------------------------------------------------------------------ HOME */
-function subjStats(s){const at=P.attempts.filter(a=>a.s===s&&a.mode==="exam");const best=at.length?Math.max(...at.map(a=>a.score)):null;const last=at.length?at[at.length-1].score:null;const passed=at.filter(a=>a.score>=EXAM.pass).length;return{at,best,last,passed};}
+function subjStats(s){const at=P.attempts.filter(a=>a.s===s&&a.mode==="exam"&&!a.fix);const best=at.length?Math.max(...at.map(a=>a.score)):null;const last=at.length?at[at.length-1].score:null;const passed=at.filter(a=>a.score>=EXAM.pass).length;return{at,best,last,passed};}
 function homeHTML(){
   const draft=lsGet(DKEY);
   let h=`<header class="hero"><div class="hero-in">
@@ -326,6 +330,7 @@ function homeHTML(){
   h+=acctHTML()+loginCardHTML();
   if(draft&&draft.items){h+=`<div class="confirm"><b>Hai una simulazione di ${esc(sname(draft.s))} lasciata a metà.</b><div class="row"><button class="btn primary" data-act="resume">Riprendi</button><button class="btn ghost" data-act="discard">Scarta</button></div></div>`;}
   const dy=lsGet(YKEY);if(!(draft&&draft.items)&&dy&&dy.subs&&dy.idx<dy.subs.length){h+=`<div class="confirm"><b>Hai una simulazione stile esame in corso: manca ${dy.subs.length-dy.idx===1?"l'ultima prova":"ancora "+(dy.subs.length-dy.idx)+" prove"} (prossima: ${esc(sname(dy.subs[dy.idx]))}).</b><div class="row"><button class="btn primary" data-act="dayResume">Riprendi</button><button class="btn ghost" data-act="dayDiscard">Scarta</button></div></div>`;}
+  h+=app2HTML();
   h+=dayCardHTML();
   h+=`<section class="subjects">`;
   ORDER.forEach(s=>{const st=subjStats(s);const errs=errorPool(s).length;const ew=Math.min(EXAM.mc+EXAM.fill,everWrong(s).length);const mcN=BY[s].filter(q=>q.t==="mc").length,fN=BY[s].length-mcN;
@@ -356,7 +361,7 @@ function homeHTML(){
   if(view.confirmReset){h+=`<div class="confirm"><b>Cancellare tutto lo storico e le statistiche delle domande?</b><div class="row"><button class="btn danger" data-act="reset">Sì, azzera</button><button class="btn ghost" data-act="noreset">Annulla</button></div></div>`;}
   if(!hist.length){h+=`<p class="muted">Qui compariranno le tue simulazioni ed esercitazioni, con punteggio e data. Inizia da una delle tre materie.</p>`;}
   else{h+=`<div class="tbl-wrap"><table class="hist"><thead><tr><th>Data</th><th>Materia</th><th>Tipo</th><th>Punteggio</th><th>Esito</th><th>E / S / O</th></tr></thead><tbody>`;
-    hist.forEach(a=>{const isExam=a.mode==="exam";h+=`<tr><td class="mono">${ago(a.date)}</td><td><span class="tag ${SUBJ[a.s].cls}">${esc(sname(a.s))}</span></td><td>${a.mode==="errsim"?"Simulazione solo errori":isExam?(a.day?"Stile esame":a.hard?"Simulazione difficile":"Simulazione"):"Esercitazione"}${a.min?` <small class="muted">· ${a.min} min</small>`:""}</td><td class="mono">${fmt(a.score)}${isExam?"/31":"/"+a.n}</td><td>${isExam?`<span class="pill ${a.score>=EXAM.pass?"ok":"bad"}">${verdict(a.score)}</span>`:`<span class="pill neutral">${Math.round(a.correct/a.n*100)}% esatte</span>`}</td><td class="mono">${a.correct} / ${a.wrong} / ${a.omitted}</td></tr>`;});
+    hist.forEach(a=>{const isExam=a.mode==="exam";h+=`<tr><td class="mono">${ago(a.date)}</td><td><span class="tag ${SUBJ[a.s].cls}">${esc(sname(a.s))}</span></td><td>${a.mode==="errsim"?"Simulazione solo errori":isExam?(a.fix?"Correzione prova 10/12":a.uff?"Prova ufficiale 10/12":a.sa?"Stile 1° appello":a.day?"Stile esame":a.hard?"Simulazione difficile":"Simulazione"):"Esercitazione"}${a.min?` <small class="muted">· ${a.min} min</small>`:""}</td><td class="mono">${fmt(a.score)}${isExam?"/31":"/"+a.n}</td><td>${isExam?`<span class="pill ${a.score>=EXAM.pass?"ok":"bad"}">${verdict(a.score)}</span>`:`<span class="pill neutral">${Math.round(a.correct/a.n*100)}% esatte</span>`}</td><td class="mono">${a.correct} / ${a.wrong} / ${a.omitted}</td></tr>`;});
     h+=`</tbody></table></div>`;}
   h+=`</section>
   <footer><div class="foot-card"><div class="foot-brand"><img src="data:image/png;base64,/*__LOGO__*/" alt="">Associazione studentesca ALFARMA</div>
@@ -368,9 +373,19 @@ function homeHTML(){
   </div>`;
   return h;}
 
+function app2HTML(){const dd=daysTo(APP2);
+  let h=`<section class="panel stack app2"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><p class="eyebrow">Verso il 2° appello · lunedì 11 gennaio 2027, ore 11</p><h2>${dd?`Mancano ${dd} giorni`:"Il secondo appello è oggi"}</h2>
+  <p class="muted">Rifai la prova ufficiale del 10 dicembre, inserisci le risposte che hai dato per conoscere il tuo punteggio, oppure allenati con 31 domande nuove scritte sullo stesso stile. La <b>Simulazione difficile</b> di ogni materia serve per lo scenario di un secondo appello più impegnativo.</p></div>
+  <a class="btn" href="guida-secondo-appello.pdf" target="_blank" rel="noopener">📘 Guida: cosa fare ora</a></div><div class="app2-grid">`;
+  ORDER.forEach(s=>{h+=`<div class="app2-col ${SUBJ[s].cls}"><b>${esc(sname(s))}</b>
+    <button class="btn primary small" data-act="examUff" data-s="${s}" title="Testo ufficiale, ordine e opzioni originali, 50 minuti">Prova ufficiale 10/12</button>
+    <button class="btn small" data-act="examFix" data-s="${s}" title="Senza tempo: segna le risposte che hai dato all'esame e scopri il punteggio">Correggi la tua prova</button>
+    <button class="btn small" data-act="examStile" data-s="${s}" title="31 domande nuove calibrate sul primo appello">Stile 1° appello</button></div>`;});
+  return h+`</div><p class="note">Per lo scenario più impegnativo ci sono anche le <b>simulazioni avanzate</b>: <a href="simulazioni/serie3/chimica/" target="_blank" rel="noopener">Chimica</a> · <a href="simulazioni/serie3/fisica/" target="_blank" rel="noopener">Fisica</a> · <a href="simulazioni/serie3/biologia/" target="_blank" rel="noopener">Biologia</a>.</p><p class="note">Le soluzioni della prova ufficiale sono a cura di ALFARMA e non costituiscono la correzione ufficiale: fanno fede gli esiti pubblicati dal Ministero (23 dicembre).</p></section>`;}
+
 /* ------------------------------------------------------------------ EXAM */
 function startExam(s,items,mode,opts){
-  opts=opts||{};const ex={pid:mode==="exam"&&!opts.errs?ME:null,s,mode,items:items.map(q=>({id:q.id,ord:q.t==="mc"?optOrder(q):null,ans:null,flag:false})),cur:0,start:Date.now(),timed:mode==="exam",limit:(opts.minutes||EXAM.minutes)*60*1000,submitted:false,confirm:false,opts};
+  opts=opts||{};const ex={pid:mode==="exam"&&!opts.errs&&!opts.fix?ME:null,s,mode,items:items.map(q=>({id:q.id,ord:q.t==="mc"?(opts.uff&&q.oo?q.oo.slice():optOrder(q)):null,ans:null,flag:false})),cur:0,start:Date.now(),timed:mode==="exam"&&!opts.fix,limit:(opts.minutes||EXAM.minutes)*60*1000,submitted:false,confirm:false,opts};
   if(mode==="exam")lsSet(DKEY,ex);
   go({name:"exam",ex});}
 function examLeft(ex){return ex.limit-(Date.now()-ex.start);}
@@ -417,8 +432,8 @@ function submitExam(){
   counted.forEach(it=>recordAnswer(QI[it.id],it.ok));
   const c=counted.filter(i=>i.ok===true).length,w=counted.filter(i=>i.ok===false).length,o=ex.items.length-c-w;
   const units={};ex.items.forEach(it=>{const u=QI[it.id].u;units[u]=units[u]||[0,0];units[u][1]++;if(it.ok===true)units[u][0]++;});
-  const O=ex.opts||{};const a={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),pid:ex.mode==="exam"&&!O.errs?(ex.pid||null):null,s:ex.s,mode:ex.mode==="exam"?(O.errs?"errsim":"exam"):"practice",hard:!!O.hard,date:Date.now(),score:Math.round(scoreOf(c,w)*100)/100,correct:c,wrong:w,omitted:o,n:ex.items.length,dur:Date.now()-ex.start,units};
-  if(ex.mode==="exam"&&Math.round(ex.limit/60000)!==EXAM.minutes)a.min=Math.round(ex.limit/60000);if(O.day)a.day=O.day.id;
+  const O=ex.opts||{};const a={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),pid:ex.mode==="exam"&&!O.errs&&!O.fix?(ex.pid||null):null,s:ex.s,mode:ex.mode==="exam"?(O.errs?"errsim":"exam"):"practice",hard:!!O.hard,uff:!!O.uff,sa:!!O.sa,fix:!!O.fix,date:Date.now(),score:Math.round(scoreOf(c,w)*100)/100,correct:c,wrong:w,omitted:o,n:ex.items.length,dur:Date.now()-ex.start,units};
+  if(ex.mode==="exam"&&!O.fix&&Math.round(ex.limit/60000)!==EXAM.minutes)a.min=Math.round(ex.limit/60000);if(O.day)a.day=O.day.id;
   if(isPractice&&c+w===0){lsSet(DKEY,null);go({name:"home"});return;}
   P.attempts.push(a);P.attempts=P.attempts.slice(-300);save();if(a.mode==="exam"&&(a.min||EXAM.minutes)<=EXAM.minutes)enqueue(a,ex);if(ex.mode==="exam")lsSet(DKEY,null);
   if(O.day){const d=O.day;DAYRES[a.id]={ex,a};d.done=(d.done||[]).concat(a.id);d.idx++;
@@ -433,7 +448,7 @@ function ringHTML(score,max,isExam){const R=64,C=2*Math.PI*R;const f=Math.max(0,
 function resultHTML(){
   const {ex,a}=view;const isExam=a.mode==="exam",isErr=a.mode==="errsim";const s=ex.s;
   let h=`<div class="wrap stack ${SUBJ[s].cls}"><div class="row">${view.day?`<button class="btn ghost back" data-act="daySum">← Torna al riepilogo della prova</button>`:`<button class="btn ghost back" data-act="home">← Torna alle materie</button>`}</div>
-  <section class="panel stack"><p class="eyebrow">${esc(SUBJ[s].name)} · ${isErr?"simulazione solo errori":isExam?(a.day?"simulazione stile esame":a.hard?"simulazione difficile":"simulazione d'esame"):"esercitazione"} · ${Math.round(a.dur/60000)} min${a.min?` (tempo impostato: ${a.min} min)`:""}</p>
+  <section class="panel stack"><p class="eyebrow">${esc(SUBJ[s].name)} · ${isErr?"simulazione solo errori":isExam?(a.fix?"correzione della prova del 10/12":a.uff?"prova ufficiale del 10/12":a.sa?"simulazione stile 1° appello":a.day?"simulazione stile esame":a.hard?"simulazione difficile":"simulazione d'esame"):"esercitazione"} · ${Math.round(a.dur/60000)} min${a.min?` (tempo impostato: ${a.min} min)`:""}</p>
   <div class="score-head">${ringHTML(a.score,isExam?EXAM.max:a.n,isExam)}
   <div class="stack" style="gap:6px">${isErr?`<p class="verdict">${pct(a.correct,a.n)}% di domande ora esatte</p><p class="muted">${a.correct} delle ${a.n} domande che avevi sbagliato in passato ora sono giuste. Punteggio con le regole d'esame: ${fmt(a.score)} su ${a.n}.</p>`:isExam?`<p class="verdict ${a.score>=EXAM.pass?"ok":"bad"}">${verdict(a.score)}</p><p class="muted">${a.score>=EXAM.pass?"Sopra la soglia di 18.":`Ti mancano ${fmt(EXAM.pass-a.score)} punti per arrivare a 18.`} Punteggio = esatte × 1 − errate × 0,1.</p>`:`<p class="verdict">${a.correct+a.wrong?Math.round(a.correct/(a.correct+a.wrong)*100):0}% di risposte esatte</p><p class="muted">Calcolato sulle domande a cui hai risposto. Il punteggio usa le regole d'esame.</p>`}</div></div>
   ${isExam&&a.pid?(()=>{const B=board(s);const i=B.findIndex(r=>r.code===a.pid);return `<p class="rankline">Codice <b class="mono">${esc(a.pid)}</b> · ${i+1}° su ${B.length} in graduatoria di ${esc(sname(s))}</p>`;})():""}
@@ -599,9 +614,10 @@ function act(a,d){d=d||{};
   const ex=view.ex;
   switch(a){
   case "home":go({name:"home"});break;
-  case "exam":case "examHard":view.who={next:a,s:d.s,step:ME&&P.pr[ME]?"confirm":(Object.keys(P.pr).length?"pick":"new")};renderWho();break;
+  case "examFix":lsSet(DKEY,null);startExam(d.s,ufItems(d.s),"exam",{uff:true,fix:true});break;
+  case "exam":case "examHard":case "examUff":case "examStile":view.who={next:a,s:d.s,step:ME&&P.pr[ME]?"confirm":(Object.keys(P.pr).length?"pick":"new")};renderWho();break;
   case "whoGo":{const w=view.who;if(!w)break;view.who=null;renderWho();lsSet(DKEY,null);if(w.next==="day"){const pr=w.prefs;const dd={id:Date.now().toString(36),subs:pr.subs,min:pr.min,pause:pr.pause,idx:0,done:[]};lsSet(YKEY,dd);startDayExam(dd);}
-    else if(w.next==="examHard")startExam(w.s,buildExam(w.s,true),"exam",{hard:true});else startExam(w.s,buildExam(w.s),"exam");break;}
+    else if(w.next==="examHard")startExam(w.s,buildExam(w.s,true),"exam",{hard:true});else if(w.next==="examUff")startExam(w.s,ufItems(w.s),"exam",{uff:true});else if(w.next==="examStile")startExam(w.s,saItems(w.s),"exam",{sa:true});else startExam(w.s,buildExam(w.s),"exam");break;}
   case "whoPick":setMe(d.code);view.who.step="confirm";renderWho();break;
   case "whoNew":view.who.step="new";renderWho();break;
   case "whoOther":view.who.step=Object.keys(P.pr).length>1?"pick":"new";renderWho();break;

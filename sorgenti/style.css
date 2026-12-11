@@ -308,3 +308,10 @@ details.topic-card.gap[open]>summary{margin-bottom:12px}
 .day-score{display:flex;gap:10px;align-items:center}.day-score .mono{font-size:22px;font-weight:700}.day-score small{font-size:13px;opacity:.7}
 .day-row .btn{grid-column:1/-1;justify-self:start}
 .pause-card .row{justify-content:center}
+.qtext{white-space:pre-line}
+.app2 h2{margin:.1rem 0 .3rem}
+.app2-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem}
+.app2-col{display:flex;flex-direction:column;gap:.45rem;padding:.8rem;border-radius:12px;background:rgba(127,178,229,.10);border:1px solid rgba(127,178,229,.35)}
+.app2-col b{font-size:1.02rem}
+@media (max-width:720px){.app2-grid{grid-template-columns:1fr}}
+a.btn{text-decoration:none;color:inherit;display:inline-flex;align-items:center;gap:.35rem}
