@@ -7,6 +7,7 @@
  *  - Errori    : una riga per ogni argomento sbagliato o lasciato in bianco
  *  - Riepilogo : classifiche per materia, simulazioni al giorno, argomenti più sbagliati
  *
+ *  - Pre-graduatoria : esami superati e voti del 1° appello dichiarati dagli studenti (con nome: foglio privato)
  *  - Account   : studenti che hanno fatto "Accedi con Google" e i loro progressi salvati
  *
  * Pubblicazione: Distribuisci → Nuovo deployment → tipo "App web"
@@ -29,6 +30,7 @@ function doPost(e) {
   lock.waitLock(15000);
   try {
     const d = JSON.parse(e.postData.contents);
+    if (d && d.act === 'pregrad') return json(pregrad(d));   // pre-graduatoria del primo appello
     if (d && d.act) return json(account(d));   // accesso con Google e progressi salvati
     if (!valido(d)) return testo('scartato');
 
@@ -267,4 +269,54 @@ function unisci(a, b) {
     out.qs[k] = x[0] >= y[0] ? x : y;
   });
   return out;
+}
+
+
+/* =====================================================================
+ * PRE-GRADUATORIA: esami superati al 1° appello e punteggio stimato
+ * punti = 100 × esami superati + somma dei voti degli esami superati
+ * ===================================================================== */
+const PG_INT = ['Data', 'Codice', 'Nome e cognome', 'Esami superati', 'Chimica', 'Fisica', 'Biologia', 'Punteggio', 'Fascia', 'Invii'];
+const PG_FASCIA = { 3: 'Prima', 2: 'Seconda', 1: 'Terza', 0: 'Nessun esame' };
+
+function foglioPG() {
+  const ss = foglio();
+  let sh = ss.getSheetByName('Pre-graduatoria');
+  if (!sh) {
+    sh = ss.insertSheet('Pre-graduatoria');
+    sh.appendRow(PG_INT);
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, PG_INT.length).setFontWeight('bold').setBackground('#0d2f52').setFontColor('#ffffff');
+  }
+  sh.getRange('A:A').setNumberFormat('dd/mm/yyyy hh:mm');
+  return sh;
+}
+
+function pregrad(d) {
+  if (!/^AF-[A-Z0-9]{4}$/.test(String(d.code))) return { err: 'dati' };
+  const nome = String(d.name || '').trim().replace(/\s+/g, ' ');
+  if (nome.length < 3 || nome.length > 60) return { err: 'dati' };
+  const v = d.v || {};
+  const voti = {};
+  let n = 0, somma = 0;
+  for (const k of ['chem', 'fis', 'bio']) {
+    if (v[k] == null || v[k] === '') { voti[k] = ''; continue; }
+    const x = Math.round(Number(v[k]) * 10) / 10;
+    if (isNaN(x) || x < 18 || x > 31) return { err: 'dati' };
+    voti[k] = x; n++; somma += x;
+  }
+  if (Number(d.n) !== n) return { err: 'dati' };
+  const punti = n ? Math.round((n * 100 + somma) * 10) / 10 : 0;
+
+  const sh = foglioPG();
+  const riga = [new Date(), d.code, pulisci(nome), n, voti.chem, voti.fis, voti.bio, punti, PG_FASCIA[n]];
+  const f = sh.getRange('B:B').createTextFinder(String(d.code)).matchEntireCell(true).findNext();
+  if (f && f.getRow() > 1) {
+    const r = f.getRow();
+    const invii = Number(sh.getRange(r, 10).getValue()) || 1;
+    sh.getRange(r, 1, 1, 10).setValues([riga.concat([invii + 1])]);
+  } else {
+    sh.appendRow(riga.concat([1]));
+  }
+  return { ok: 1, pts: punti, n: n };
 }

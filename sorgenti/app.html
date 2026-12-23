@@ -349,6 +349,7 @@ function homeHTML(){
   h+=acctHTML()+loginCardHTML();
   if(draft&&draft.items){h+=`<div class="confirm"><b>Hai una simulazione di ${esc(sname(draft.s))} lasciata a metà.</b><div class="row"><button class="btn primary" data-act="resume">Riprendi</button><button class="btn ghost" data-act="discard">Scarta</button></div></div>`;}
   const dy=lsGet(YKEY);if(!(draft&&draft.items)&&dy&&dy.subs&&dy.idx<dy.subs.length){h+=`<div class="confirm"><b>Hai una simulazione stile esame in corso: manca ${dy.subs.length-dy.idx===1?"l'ultima prova":"ancora "+(dy.subs.length-dy.idx)+" prove"} (prossima: ${esc(sname(dy.subs[dy.idx]))}).</b><div class="row"><button class="btn primary" data-act="dayResume">Riprendi</button><button class="btn ghost" data-act="dayDiscard">Scarta</button></div></div>`;}
+  h+=pgCardHTML();
   h+=app2HTML();
   h+=dayCardHTML();
   h+=`<section class="subjects">`;
@@ -392,6 +393,46 @@ function homeHTML(){
   </div>`;
   return h;}
 
+/* ------------------------------------------------------------------ PRE-GRADUATORIA */
+const PGKEY="sf-pregrad-v1";
+const PGF={3:"Prima fascia",2:"Seconda fascia",1:"Terza fascia",0:"Fuori graduatoria"};
+function pgScore(v){const ks=ORDER.filter(k=>v[k]!=null);return {n:ks.length,pts:ks.length?ks.length*100+ks.reduce((a,k)=>a+v[k],0):0};}
+function pgCardHTML(){const r=lsGet(PGKEY);
+  return `<section class="panel stack pg-card"><div class="row" style="justify-content:space-between;align-items:center"><div><p class="eyebrow">Pre-graduatoria Alfarma</p><h2 style="margin:.1rem 0">Com'è andato il primo appello?</h2>
+  <p class="muted" style="margin:0">Inserisci gli esami superati e i voti: ti calcoliamo il punteggio con cui entreresti in graduatoria e la tua fascia.</p></div>
+  <button class="btn primary" data-act="pgOpen">${r?`Il tuo punteggio: ${fmt(r.pts)} · aggiorna`:"Calcola il tuo punteggio"}</button></div></section>`;}
+function pgHTML(){const f=view.pg||{},r=lsGet(PGKEY),pm=ME&&P.pr[ME]?P.pr[ME]:null;
+  const nm=f.name!=null?f.name:(r&&r.name)||(pm&&pm.n)||"";const n=f.n!=null?f.n:(r?r.n:null);const sel=f.sel||(r?ORDER.filter(k=>r.v[k]!=null):[]);const vv=f.v||(r?r.v:{});
+  let h=`<div class="wrap stack"><section class="panel stack pg"><div class="row" style="justify-content:space-between"><div><p class="eyebrow">Pre-graduatoria · primo appello del 10 dicembre</p><h2 style="margin:.1rem 0">Com'è andato il primo appello?</h2></div><button class="btn ghost small" data-act="home">← Torna al simulatore</button></div>
+  <label class="field">Nome e cognome<input id="pg-name" type="text" maxlength="60" autocomplete="name" value="${esc(nm)}" placeholder="Nome e cognome"></label>
+  <div class="field"><b>Quanti esami hai superato?</b><div class="row pg-opts">${[0,1,2,3].map(k=>`<button class="btn small ${n===k?"primary":""}" data-act="pgN" data-n="${k}">${k===0?"Nessuno":k}</button>`).join("")}</div></div>`;
+  if(n>0){h+=`<div class="field"><b>Quali hai superato?</b><div class="row pg-opts">${ORDER.map(k=>`<button class="btn small ${sel.includes(k)?"primary":""}" data-act="pgSel" data-s="${k}">${esc(sname(k))}</button>`).join("")}</div><small class="muted">Scegline ${n}.</small></div>`;
+    if(sel.length){h+=`<div class="field"><b>Quanto hai preso?</b><div class="pg-voti">${sel.map(k=>`<label>${esc(sname(k))}<input class="pg-v" data-s="${k}" type="text" inputmode="decimal" placeholder="es. 22,4" value="${vv[k]!=null?String(vv[k]).replace(".",","):""}"></label>`).join("")}</div><small class="muted">Il punteggio ufficiale va da 18 a 31, anche con decimali (es. 23,7).</small></div>`;}}
+  h+=`<label class="consent"><input type="checkbox" id="pg-ok" ${(f.ok!=null?f.ok:!!r)?"checked":""}><span>Acconsento all'invio di nome e voti all'associazione ALFARMA per la pre-graduatoria e per statistiche aggregate. I dati non vengono pubblicati sul sito; un'eventuale pre-graduatoria condivisa riporterà solo il mio codice anonimo${ME?" ("+esc(ME)+")":""}, mai il nome.</span></label>
+  ${f.err?`<p class="pg-err">${esc(f.err)}</p>`:""}
+  <div class="row"><button class="btn primary" data-act="pgSend" ${f.busy?"disabled":""}>${f.busy?"Invio in corso…":"Calcola e invia"}</button></div>
+  <p class="note" style="margin:0">Regola usata: +100 punti per ogni esame superato più la somma dei voti degli esami superati. 3 esami → prima fascia (+300), 2 → seconda (+200), 1 → terza (+100). È una stima Alfarma, non la graduatoria ufficiale del Ministero.</p></section>`;
+  if(r){h+=`<section class="panel stack pg-res"><p class="eyebrow">Il tuo risultato</p><div class="pg-big"><span class="mono">${fmt(r.pts)}</span><small>punti</small></div>
+    <p><span class="pill ${r.n===3?"ok":r.n?"neutral":"bad"}">${PGF[r.n]}</span> ${r.n?`${r.n} esam${r.n===1?"e":"i"} superat${r.n===1?"o":"i"}: ${ORDER.filter(k=>r.v[k]!=null).map(k=>esc(sname(k))+" "+fmt(r.v[k])).join(" · ")}`:"Con il secondo appello dell'11 gennaio puoi ancora entrare in graduatoria."}</p>
+    ${r.sent===false?`<p class="muted small">Non è stato possibile inviare il risultato: riprova quando sei online.</p>`:r.sent?`<p class="muted small">Risultato registrato. Grazie: con i dati di tutti prepareremo statistiche sul primo appello.</p>`:""}</section>`;}
+  return h+`</div>`;}
+function pgRead(){const f=view.pg=view.pg||{};const i=$("#pg-name");if(i)f.name=i.value;const ok=$("#pg-ok");if(ok)f.ok=ok.checked;f.v=f.v||{};document.querySelectorAll(".pg-v").forEach(x=>{f.v[x.dataset.s]=x.value;});return f;}
+async function pgSend(){const f=pgRead(),r0=lsGet(PGKEY);const n=f.n!=null?f.n:(r0?r0.n:null);const sel=f.sel||(r0?ORDER.filter(k=>r0.v[k]!=null):[]);
+  const name=(f.name||"").trim().replace(/\s+/g," ");f.err="";
+  if(name.length<3||!/\s/.test(name))f.err="Scrivi nome e cognome.";
+  else if(n==null)f.err="Indica quanti esami hai superato.";
+  else if(sel.length!==n)f.err=`Seleziona ${n} ${n===1?"materia":"materie"}.`;
+  else if(!f.ok)f.err="Per inviare serve il consenso.";
+  const v={chem:null,fis:null,bio:null};
+  if(!f.err)for(const k of sel){const raw=String((f.v&&f.v[k]!=null?f.v[k]:(r0&&r0.v[k]!=null?r0.v[k]:""))).replace(",",".").trim();const x=Number(raw);
+    if(!raw||isNaN(x)||x<18||x>31||Math.abs(x*10-Math.round(x*10))>1e-9){f.err=`Il voto di ${sname(k)} deve essere tra 18 e 31 (massimo un decimale).`;break;}v[k]=Math.round(x*10)/10;}
+  if(f.err){render();return;}
+  if(!ME||!P.pr[ME]){const c=newCode();P.pr[c]={n:name.slice(0,40),t:Date.now(),ok:true};setMe(c);save();}
+  const sc=pgScore(v);const rec={code:ME,name,n,v,pts:sc.pts,t:Date.now()};
+  f.busy=true;render();
+  try{const j=await api({act:"pregrad",code:ME,name,n,v});if(j&&j.ok){rec.sent=true;}else{rec.sent=false;f.err=j&&j.err==="dati"?"Dati non validi, controlla i voti.":"Invio non riuscito, riprova tra poco.";}}
+  catch(e){rec.sent=false;f.err="Invio non riuscito: controlla la connessione e riprova.";}
+  lsSet(PGKEY,rec);f.busy=false;render();}
 function app2HTML(){const dd=daysTo(APP2);
   let h=`<section class="panel stack app2"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><p class="eyebrow">Verso il 2° appello · lunedì 11 gennaio 2027, ore 11</p><h2>${dd?`Mancano ${dd} giorni`:"Il secondo appello è oggi"}</h2>
   <p class="muted">Rifai la prova ufficiale del 10 dicembre, inserisci le risposte che hai dato per conoscere il tuo punteggio, oppure allenati con 31 domande nuove scritte sullo stesso stile. La <b>Simulazione difficile</b> di ogni materia serve per lo scenario di un secondo appello più impegnativo.</p></div>
@@ -630,13 +671,19 @@ function render(){const app=$("#app");if(view.name==="home")loadGB();
   else if(view.name==="gaps")app.innerHTML=gapsHTML();
   else if(view.name==="daySetup"){app.innerHTML=daySetupHTML();dayRuleNote();document.querySelectorAll("input[type=range]").forEach(r=>r.addEventListener("input",()=>{const o=document.getElementById(r.id+"-v");if(o)o.textContent=r.id==="d-pause"&&+r.value===0?"nessuna":r.value+" min";dayRuleNote();}));}
   else if(view.name==="pause"){app.innerHTML=pauseHTML();const d=view.day;if(d.pause>0&&d.until>Date.now()){clearInterval(tick);tick=setInterval(()=>{const left=d.until-Date.now();const t=$("#ptimer");if(t)t.textContent=fmtTime(left);if(left<=0){clearInterval(tick);dayNext();}},500);}}
-  else if(view.name==="daySum")app.innerHTML=daySumHTML();}
+  else if(view.name==="daySum")app.innerHTML=daySumHTML();
+  else if(view.name==="pregrad")app.innerHTML=pgHTML();}
 function updateCounter(){const ex=view.ex;const el=document.querySelector(".progress-txt");if(!el)return;const n=ex.items.length,answered=ex.items.filter(x=>x.ans!=null&&x.ans!=="").length;el.textContent=el.textContent.replace(/\d+\/\d+ risposte/,answered+"/"+n+" risposte");const cell=document.querySelector(`.nav-cell[data-i="${ex.cur}"]`);if(cell&&ex.mode==="exam")cell.classList.toggle("ans",ex.items[ex.cur].ans!=null);}
 
 function act(a,d){d=d||{};
   const ex=view.ex;
   switch(a){
   case "home":go({name:"home"});break;
+  case "pgOpen":view={name:"pregrad",pg:{}};render();window.scrollTo(0,0);break;
+  case "pgN":{const f=pgRead();f.n=+d.n;const r=lsGet(PGKEY);f.sel=(f.sel||(r?ORDER.filter(k=>r.v[k]!=null):[])).slice(0,f.n);render();break;}
+  case "pgSel":{const f=pgRead();const r=lsGet(PGKEY);let sel=(f.sel||(r?ORDER.filter(k=>r.v[k]!=null):[])).slice();const n=f.n!=null?f.n:(r?r.n:0);
+    if(sel.includes(d.s))sel=sel.filter(x=>x!==d.s);else{sel.push(d.s);if(sel.length>n)sel.shift();}f.sel=ORDER.filter(k=>sel.includes(k));render();break;}
+  case "pgSend":pgSend();break;
   case "scenSel":lsSet("sf-scen-v1",d.sc);render();break;
   case "examFix":lsSet(DKEY,null);startExam(d.s,ufItems(d.s),"exam",{uff:true,fix:true});break;
   case "exam":case "examHard":case "examUff":case "examStile":case "examScen":view.who={next:a,s:d.s,sc:lsGet("sf-scen-v1")||"B",step:ME&&P.pr[ME]?"confirm":(Object.keys(P.pr).length?"pick":"new")};renderWho();break;
