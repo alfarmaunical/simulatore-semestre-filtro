@@ -263,7 +263,14 @@ function errSimMin(n){return Math.max(5,Math.ceil(EXAM.minutes*n/(EXAM.mc+EXAM.f
 
 /* ------------------------------------------------------------------ question selection */
 function isCalc(q){return q.t==="fill"?typeof q.n==="number":/\d/.test(q.q);}
-function tierOf(q,hard){if(typeof hard==="function")return hard(q);return hard?(q.d?0:isCalc(q)?1:2):0;}
+// domande uscite nelle ultime simulazioni su questo dispositivo (anche se la prova è stata abbandonata)
+const RKEY="sf-recenti-v1",RMAX=310;
+function recents(s){return ((lsGet(RKEY)||{})[s])||[];}
+function addRecents(s,ids){const o=lsGet(RKEY)||{};o[s]=ids.concat((o[s]||[]).filter(x=>!ids.includes(x))).slice(0,RMAX);lsSet(RKEY,o);}
+// penalità di ripetizione: 0 = mai vista; cresce con le volte viste e se è uscita da poco
+function stale(q){const i=recents(q.s).indexOf(q.id),n=qstat(q.id)[0];return Math.min(n,4)*.5+(i<0?0:i<124?1.6:.8);}
+function hardT(q){return q.d||q.lv===3?0:lvOf(q)===3?.6:lvOf(q)===2?1.4:3;}
+function tierOf(q,hard){if(typeof hard==="function")return hard(q);return hard?hardT(q)+stale(q):0;}
 // spread k items over keys as evenly as possible (random order for the remainders), respecting caps
 function spread(keys,k,cap){const out={};keys.forEach(x=>out[x]=0);let left=k,ks=shuffle(keys);
   while(left>0){const open=ks.filter(x=>out[x]<cap(x));if(!open.length)break;
@@ -273,11 +280,12 @@ function spread(keys,k,cap){const out={};keys.forEach(x=>out[x]=0);let left=k,ks
 // need = number (any type) or {mc:a,fill:b}
 function takeUnit(list,need,hard){const N=typeof need==="number"?{any:need}:Object.assign({},need);
   const ok=q=>N.any>0||N[q.t]>0;const left=()=>Object.values(N).reduce((x,y)=>x+y,0);
-  const g={};shuffle(list).sort((a,b)=>tierOf(a,hard)-tierOf(b,hard)||qstat(a.id)[0]-qstat(b.id)[0]).forEach(q=>{const t=q.tp||"_";(g[t]=g[t]||[]).push(q);});
+  const TV={};list.forEach(q=>{TV[q.id]=tierOf(q,hard);});
+  const g={};shuffle(list).sort((a,b)=>TV[a.id]-TV[b.id]||qstat(a.id)[0]-qstat(b.id)[0]).forEach(q=>{const t=q.tp||"_";(g[t]=g[t]||[]).push(q);});
   const tps=shuffle(Object.keys(g));const used={};const out=[];
   while(left()>0){let best=null,bt=1e9;
     // score: difficulty tier + 1.5 per time the topic was already used, so topics keep rotating
-    for(const t of tps){const i=g[t].findIndex(ok);if(i<0)continue;const sc=tierOf(g[t][i],hard)+1.5*(used[t]||0);if(sc<bt){bt=sc;best=[t,i];}}
+    for(const t of tps){const i=g[t].findIndex(ok);if(i<0)continue;const sc=TV[g[t][i].id]+1.5*(used[t]||0);if(sc<bt){bt=sc;best=[t,i];}}
     if(!best)break;const [t,i]=best;const q=g[t].splice(i,1)[0];out.push(q);used[t]=(used[t]||0)+1;if(N.any>0)N.any--;else N[q.t]--;
     tps.push(tps.splice(tps.indexOf(t),1)[0]);} // the topic just used goes to the back of the queue
   return out;}
@@ -285,14 +293,19 @@ function takeUnit(list,need,hard){const N=typeof need==="number"?{any:need}:Obje
 function pick(pool,n,hard){const by={};pool.forEach(q=>{(by[q.u]=by[q.u]||[]).push(q);});
   const quota=spread(Object.keys(by),n,u=>by[u].length);
   return Object.keys(by).flatMap(u=>takeUnit(by[u],quota[u],hard));}
-function buildExam(s,hard){if(hard===undefined||hard===false)return buildScen(s,"A");
-  const by={};BY[s].forEach(q=>{const u=String(q.u);(by[u]=by[u]||{mc:[],fill:[]})[q.t].push(q);});
+// la simulazione standard è un gradino sopra il 1° appello; le domande ufficiali del 10/12 restano solo nella loro prova
+const STDUP=.4;
+function buildExam(s,hard,pool){if(hard===undefined||hard===false)return buildDist(s,shiftD(scenDist(s,"A"),STDUP));
+  const by={};(pool||BY[s].filter(q=>!q.uf)).forEach(q=>{const u=String(q.u);(by[u]=by[u]||{mc:[],fill:[]})[q.t].push(q);});
   const units=Object.keys(by);
   const quota=spread(units,EXAM.mc+EXAM.fill,u=>by[u].mc.length+by[u].fill.length);
   // completamento distribuiti anch'essi in modo uniforme tra le unità
   const fq=spread(units,EXAM.fill,u=>Math.min(by[u].fill.length,quota[u]));
   const mc=[],fi=[];
   units.forEach(u=>{takeUnit(by[u].mc.concat(by[u].fill),{mc:quota[u]-fq[u],fill:fq[u]},hard).forEach(q=>(q.t==="mc"?mc:fi).push(q));});
+  // se un'unità non ha abbastanza domande di un tipo, completa con le migliori delle altre
+  const all=(pool||BY[s].filter(q=>!q.uf));const top=(L,t,n)=>{if(L.length>=n)return;const has=new Set(L.map(q=>q.id));const c=shuffle(all.filter(q=>q.t===t&&!has.has(q.id))).map(q=>[tierOf(q,hard),q]).sort((a,b)=>a[0]-b[0]);while(L.length<n&&c.length)L.push(c.shift()[1]);};
+  top(mc,"mc",EXAM.mc);top(fi,"fill",EXAM.fill);
   const byU=(a,b)=>a.u-b.u;
   return mc.sort(byU).concat(fi.sort(byU));}
 
@@ -309,14 +322,15 @@ function distOf(list){const d=[0,0,0];list.forEach(q=>d[lvOf(q)-1]++);const n=li
 const SCEN={A:{t:"Come il 1° appello",d:"stessa taratura della prova del 10 dicembre"},B:{t:"Riequilibrio",d:"Chimica e Fisica più impegnative, Biologia un po' più accessibile"},C:{t:"Tutto più difficile",d:"tre prove selettive come la Biologia di dicembre"},D:{t:"Più accessibile",d:"tre prove generose come la Fisica di dicembre"}};
 function shiftD(d,k){/* k>0 più difficile, k<0 più facile */const x=d.slice();if(k>0){const m=x[0]*k;x[0]-=m;x[2]+=m;}else{const m=x[2]*-k;x[2]-=m;x[0]+=m;}const t=x[0]+x[1]+x[2];return x.map(v=>v/t);}
 function scenDist(s,sc){const A=distOf(BY[s].filter(q=>q.uf));
-  if(sc==="A")return A;if(sc==="C")return shiftD(A,.75);if(sc==="D")return shiftD(A,-.7);
+  if(sc==="A")return A;if(sc==="C")return shiftD(A,.95);if(sc==="D")return shiftD(A,-.7);
   return s==="bio"?shiftD(A,-.35):shiftD(A,.6);}
-function buildScen(s,sc){const P=scenDist(s,sc);const N=[0,0,0];BY[s].forEach(q=>N[lvOf(q)-1]++);
+function buildScen(s,sc){return buildDist(s,scenDist(s,sc));}
+function buildDist(s,P){const N=[0,0,0];BY[s].forEach(q=>{if(!q.uf)N[lvOf(q)-1]++;});
   const w=[0,1,2].map(i=>P[i]/Math.max(1,N[i]));const K={};
-  const tf=q=>{let k=K[q.id];if(k===undefined){k=Math.pow(Math.random(),1/(w[lvOf(q)-1]*1e4));K[q.id]=k;}return 1-k;};
+  const tf=q=>{let k=K[q.id];if(k===undefined){k=Math.pow(Math.random(),1/(w[lvOf(q)-1]*1e4));K[q.id]=k;}return 1-k+stale(q);};
   return buildExam(s,tf);}
 function ufItems(s){return BY[s].filter(q=>q.uf).sort((a,b)=>a.uf-b.uf);}
-function saItems(s){const L=BY[s].filter(q=>q.sa);return L.filter(q=>q.t==="mc").concat(L.filter(q=>q.t==="fill"));}
+function saItems(s){return buildExam(s,stale,BY[s].filter(q=>q.sa||q.lv===2));}
 const APP2=new Date(2027,0,11,11,0);
 function daysTo(d){return Math.max(0,Math.ceil((d-Date.now())/86400000));}
 /* ------------------------------------------------------------------ state */
@@ -332,7 +346,7 @@ function homeHTML(){
     <div>
       <p class="eyebrow">Medicina, Odontoiatria e Veterinaria · a.a. 2026/2027</p>
       <h1>Simulatore <em>Semestre Filtro</em></h1>
-      <p class="lead">Prove nel formato ufficiale di Chimica, Fisica e Biologia, con oltre 2100 domande originali scritte sui syllabus del DM 418.</p>
+      <p class="lead">Prove nel formato ufficiale di Chimica, Fisica e Biologia, con oltre 2600 domande scritte sui syllabus del DM 418.</p>
     </div>
     <img class="hero-logo" src="data:image/png;base64,/*__LOGO__*/" alt="alfarma UNICAL">
     <div class="format" role="list">
@@ -435,22 +449,22 @@ async function pgSend(){const f=pgRead(),r0=lsGet(PGKEY);const n=f.n!=null?f.n:(
   lsSet(PGKEY,rec);f.busy=false;render();}
 function app2HTML(){const dd=daysTo(APP2);
   let h=`<section class="panel stack app2"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><p class="eyebrow">Verso il 2° appello · lunedì 11 gennaio 2027, ore 11</p><h2>${dd?`Mancano ${dd} giorni`:"Il secondo appello è oggi"}</h2>
-  <p class="muted">Rifai la prova ufficiale del 10 dicembre, inserisci le risposte che hai dato per conoscere il tuo punteggio, oppure allenati con 31 domande nuove scritte sullo stesso stile. La <b>Simulazione difficile</b> di ogni materia serve per lo scenario di un secondo appello più impegnativo.</p></div>
+  <p class="muted">Rifai la prova ufficiale del 10 dicembre, inserisci le risposte che hai dato per conoscere il tuo punteggio, oppure allenati con 31 domande scritte sullo stesso stile, diverse a ogni prova. La <b>Simulazione difficile</b> di ogni materia serve per lo scenario di un secondo appello più impegnativo.</p></div>
   <a class="btn" href="guida-secondo-appello.pdf" target="_blank" rel="noopener">📘 Guida: cosa fare ora</a></div><div class="app2-grid">`;
   ORDER.forEach(s=>{h+=`<div class="app2-col ${SUBJ[s].cls}"><b>${esc(sname(s))}</b>
     <button class="btn primary small" data-act="examUff" data-s="${s}" title="Testo ufficiale, ordine e opzioni originali, 50 minuti">Prova ufficiale 10/12</button>
     <button class="btn small" data-act="examFix" data-s="${s}" title="Senza tempo: segna le risposte che hai dato all'esame e scopri il punteggio">Correggi la tua prova</button>
-    <button class="btn small" data-act="examStile" data-s="${s}" title="31 domande nuove calibrate sul primo appello">Stile 1° appello</button></div>`;});
+    <button class="btn small" data-act="examStile" data-s="${s}" title="31 domande calibrate sul primo appello, diverse a ogni prova">Stile 1° appello</button></div>`;});
   const sc=lsGet("sf-scen-v1")||"B";
   h+=`</div><div class="scen"><p class="eyebrow" style="margin:0">Simula uno scenario del 2° appello</p><div class="scen-tabs" role="radiogroup">${Object.keys(SCEN).map(k=>`<button class="scen-b ${k===sc?"on":""}" role="radio" aria-checked="${k===sc}" data-act="scenSel" data-sc="${k}"><b>${k} · ${esc(SCEN[k].t)}</b><span>${esc(SCEN[k].d)}</span></button>`).join("")}</div>
   <div class="row">${ORDER.map(s=>`<button class="btn primary small" data-act="examScen" data-s="${s}">Simula ${esc(sname(s))} · scenario ${sc}</button>`).join("")}</div>
-  <p class="note" style="margin:0">Le domande sono scelte da tutta la banca con la stessa distribuzione di difficoltà della prova del 10 dicembre (scenario A) o spostata verso domande più facili o più impegnative. Anche la «Simulazione» standard di ogni materia ora usa la taratura dello scenario A.</p></div>`;
+  <p class="note" style="margin:0">Le domande sono scelte da tutta la banca con la stessa distribuzione di difficoltà della prova del 10 dicembre (scenario A) o spostata verso domande più facili o più impegnative. La «Simulazione» standard di ogni materia ora è un gradino più impegnativa dello scenario A. Le domande che hai già visto tornano solo quando quelle nuove sono finite.</p></div>`;
   return h+`<p class="note">Simulazioni con link da condividere, <b>livello 1° appello</b>: <a href="simulazioni/serie4/chimica/" target="_blank" rel="noopener">Chimica</a> · <a href="simulazioni/serie4/fisica/" target="_blank" rel="noopener">Fisica</a> · <a href="simulazioni/serie4/biologia/" target="_blank" rel="noopener">Biologia</a>.</p><p class="note">Nuove simulazioni con link da condividere, <b>livello 1° appello</b>: <a href="simulazioni/serie7/chimica/" target="_blank" rel="noopener">Chimica</a> · <a href="simulazioni/serie7/fisica/" target="_blank" rel="noopener">Fisica</a> · <a href="simulazioni/serie7/biologia/" target="_blank" rel="noopener">Biologia</a>.</p><p class="note">Simulazioni con link da condividere, <b>livello massimo</b>: <a href="simulazioni/serie6/chimica/" target="_blank" rel="noopener">Chimica</a> · <a href="simulazioni/serie6/fisica/" target="_blank" rel="noopener">Fisica</a> · <a href="simulazioni/serie6/biologia/" target="_blank" rel="noopener">Biologia</a>.</p><p class="note">Simulazioni con link da condividere, <b>livello alto</b>: <a href="simulazioni/serie5/chimica/" target="_blank" rel="noopener">Chimica</a> · <a href="simulazioni/serie5/fisica/" target="_blank" rel="noopener">Fisica</a> · <a href="simulazioni/serie5/biologia/" target="_blank" rel="noopener">Biologia</a>.</p><p class="note">Per lo scenario più impegnativo ci sono anche le <b>simulazioni avanzate</b>: <a href="simulazioni/serie3/chimica/" target="_blank" rel="noopener">Chimica</a> · <a href="simulazioni/serie3/fisica/" target="_blank" rel="noopener">Fisica</a> · <a href="simulazioni/serie3/biologia/" target="_blank" rel="noopener">Biologia</a>.</p><p class="note">Le soluzioni della prova ufficiale sono a cura di ALFARMA e non costituiscono la correzione ufficiale: fanno fede gli esiti pubblicati dal Ministero (23 dicembre).</p></section>`;}
 
 /* ------------------------------------------------------------------ EXAM */
 function startExam(s,items,mode,opts){
   opts=opts||{};const ex={pid:mode==="exam"&&!opts.errs&&!opts.fix?ME:null,s,mode,items:items.map(q=>({id:q.id,ord:q.t==="mc"?(opts.uff&&q.oo?q.oo.slice():optOrder(q)):null,ans:null,flag:false})),cur:0,start:Date.now(),timed:mode==="exam"&&!opts.fix,limit:(opts.minutes||EXAM.minutes)*60*1000,submitted:false,confirm:false,opts};
-  if(mode==="exam")lsSet(DKEY,ex);
+  if(mode==="exam"){lsSet(DKEY,ex);if(!opts.errs&&!opts.fix&&!opts.uff)addRecents(s,ex.items.map(x=>x.id));}
   go({name:"exam",ex});}
 function examLeft(ex){return ex.limit-(Date.now()-ex.start);}
 function fmtTime(ms){ms=Math.max(0,ms);const m=Math.floor(ms/60000),s=Math.floor(ms/1000)%60;return String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");}

@@ -56,15 +56,15 @@ BANK.push(
 );
 BANK.push(
 {id:"CH01",s:"chem",u:5,d:1,q:"Il pH di una soluzione 0,01 M di un acido debole con Ka = 1·10⁻⁶ è ……",c:["4","quattro"],n:4,e:"[H⁺] ≈ √(10⁻⁸) = 10⁻⁴.",h:"Acido debole: [H⁺] ≈ √(Ka·C)."},
-{id:"CH02",s:"chem",u:5,d:1,q:"Mescolando 50 mL di HCl 0,1 M e 50 mL di NaOH 0,1 M, il pH della soluzione finale è ……",c:["7","sette"],n:7,e:"Neutralizzazione completa tra acido forte e base forte.",h:"Stesse moli di acido forte e base forte si neutralizzano completamente."},
+{id:"CH02",s:"chem",u:5,lv:2,q:"Mescolando 50 mL di HCl 0,1 M e 50 mL di NaOH 0,1 M, il pH della soluzione finale è ……",c:["7","sette"],n:7,e:"Neutralizzazione completa tra acido forte e base forte.",h:"Stesse moli di acido forte e base forte si neutralizzano completamente."},
 {id:"CH03",s:"chem",u:5,d:1,q:"Il pH di un tampone con [HA] = 0,1 M e [A⁻] = 1 M, se pKa = 4,8, è ……",c:["5,8","5.8"],n:5.8,e:"pH = 4,8 + log 10.",h:"pH = pKa + log([A⁻]/[HA])."},
-{id:"CH04",s:"chem",u:3,d:1,q:"Si diluiscono 20 mL di NaCl 3 M con 40 mL d'acqua. La concentrazione finale è …… M",c:["1","uno"],n:1,e:"Volume finale 60 mL: 3 × 20/60.",h:"Il volume finale è la somma dei due volumi; poi M₁·V₁ = M₂·V₂."},
-{id:"CH05",s:"chem",u:3,d:1,q:"La massa di glucosio (M = 180 g/mol) necessaria per 2 L di soluzione 0,15 M è …… g",c:["54","cinquantaquattro"],n:54,e:"0,3 mol × 180.",h:"Moli = M × V; grammi = moli × massa molare."},
+{id:"CH04",s:"chem",u:3,lv:2,q:"Si diluiscono 20 mL di NaCl 3 M con 40 mL d'acqua. La concentrazione finale è …… M",c:["1","uno"],n:1,e:"Volume finale 60 mL: 3 × 20/60.",h:"Il volume finale è la somma dei due volumi; poi M₁·V₁ = M₂·V₂."},
+{id:"CH05",s:"chem",u:3,lv:2,q:"La massa di glucosio (M = 180 g/mol) necessaria per 2 L di soluzione 0,15 M è …… g",c:["54","cinquantaquattro"],n:54,e:"0,3 mol × 180.",h:"Moli = M × V; grammi = moli × massa molare."},
 {id:"CH06",s:"chem",u:4,d:1,q:"Per la reazione 2 A ⇌ B, con [A] = 0,2 M e [B] = 0,4 M all'equilibrio, Kc vale ……",c:["10","dieci"],n:10,e:"Kc = 0,4/0,04.",h:"Kc = [B] / [A]²."},
-{id:"CH07",s:"chem",u:4,d:1,q:"Bruciando 3 mol di propano (C₃H₈ + 5 O₂ → 3 CO₂ + 4 H₂O) si formano …… mol di CO₂",c:["9","nove"],n:9,e:"3 × 3.",h:"Rapporto propano : CO₂ = 1 : 3."},
+{id:"CH07",s:"chem",u:4,lv:2,q:"Bruciando 3 mol di propano (C₃H₈ + 5 O₂ → 3 CO₂ + 4 H₂O) si formano …… mol di CO₂",c:["9","nove"],n:9,e:"3 × 3.",h:"Rapporto propano : CO₂ = 1 : 3."},
 {id:"CH08",s:"chem",u:5,d:1,q:"Il numero di elettroni scambiati nella semireazione Cr₂O₇²⁻ → 2 Cr³⁺ è ……",c:["6","sei"],n:6,e:"Ogni Cr passa da +6 a +3: 2 × 3 = 6 elettroni.",h:"Calcola il n.o. del cromo nel dicromato e il cambiamento per ciascuno dei due atomi."},
 {id:"CH09",s:"chem",u:2,d:1,q:"Una reazione con ΔH = −50 kJ/mol e ΔS = −100 J/(mol·K) è spontanea solo sotto …… K",c:["500","cinquecento"],n:500,e:"T = ΔH/ΔS = 50 000/100.",h:"La reazione è spontanea finché T < ΔH/ΔS (converti i kJ in J)."},
-{id:"CH10",s:"chem",u:8,d:1,q:"Il numero di legami peptidici in un polipeptide lineare di 150 amminoacidi è ……",c:["149"],n:149,e:"n − 1.",h:"Legami peptidici = numero di amminoacidi − 1."},
+{id:"CH10",s:"chem",u:8,lv:2,q:"Il numero di legami peptidici in un polipeptide lineare di 150 amminoacidi è ……",c:["149"],n:149,e:"n − 1.",h:"Legami peptidici = numero di amminoacidi − 1."},
 {id:"CH11",s:"chem",u:7,d:1,q:"Il numero di stereoisomeri dell'acido tartarico, considerando la forma meso, è ……",c:["3","tre"],n:3,e:"(R,R), (S,S) e meso.",h:"Due centri danno al massimo 4 stereoisomeri, ma la simmetria dell'acido tartarico crea una forma meso."}
 );
 BANK.push(

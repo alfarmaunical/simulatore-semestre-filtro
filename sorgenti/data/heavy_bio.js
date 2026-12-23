@@ -47,7 +47,7 @@ BANK.push(
 BANK.push(
 {id:"BH01",s:"bio",u:4,d:1,q:"Due genitori eterozigoti per una malattia autosomica recessiva hanno tre figli. La probabilità che nessuno dei tre sia affetto, espressa come frazione, è 27/……",c:["64","sessantaquattro"],n:64,e:"(3/4)³ = 27/64."},
 {id:"BH02",s:"bio",u:4,d:1,q:"Da un incrocio AaBbCc × AaBbCc (geni indipendenti) la probabilità di un figlio aabbcc è 1/……",c:["64","sessantaquattro"],n:64,e:"(1/4)³ = 1/64."},
-{id:"BH03",s:"bio",u:4,d:1,q:"Il numero di tipi diversi di gameti prodotti da un individuo AaBbCcDd (geni indipendenti) è ……",c:["16","sedici"],n:16,e:"2⁴ = 16."},
+{id:"BH03",s:"bio",u:4,lv:2,q:"Il numero di tipi diversi di gameti prodotti da un individuo AaBbCcDd (geni indipendenti) è ……",c:["16","sedici"],n:16,e:"2⁴ = 16."},
 {id:"BH04",s:"bio",u:3,d:1,q:"Una molecola di DNA a doppio filamento con ¹⁵N replica 4 volte in terreno con ¹⁴N. Il numero di molecole che contengono ¹⁵N è ……",c:["2","due"],n:2,e:"Su 16 molecole solo 2 conservano un filamento originale."},
 {id:"BH05",s:"bio",u:3,d:1,q:"Un gene codifica una proteina di 300 amminoacidi. La regione codificante dell'mRNA, compreso il codone di stop, è lunga …… nucleotidi.",c:["903","novecentotre"],n:903,e:"300 × 3 = 900, più 3 nucleotidi del codone di stop."},
 {id:"BH07",s:"bio",u:7,d:1,q:"Una cellula con 2n = 46 in anafase mitotica contiene …… cromosomi (contando ogni cromatidio separato come un cromosoma).",c:["92","novantadue"],n:92,e:"In anafase i cromatidi fratelli si separano e diventano cromosomi indipendenti."},
