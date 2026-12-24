@@ -47,14 +47,14 @@ let P={attempts:[],qs:{},v:1};      // progress
 let db=null,uid=null,cloud=false,saveTimer=null;
 function lsGet(k){try{const r=localStorage.getItem(k);return r?JSON.parse(r):null}catch(e){return null}}
 function lsSet(k,v){try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
-function mergeP(a,b){ // union of attempts by id; qs: keep max seen
-  const out={attempts:[],qs:{},v:1};const seen=new Set();
-  [...(a.attempts||[]),...(b.attempts||[])].forEach(x=>{if(x&&!seen.has(x.id)){seen.add(x.id);out.attempts.push(x)}});
+function mergeP(a,b){ // tentativi: unione per id; domande: vale la risposta più recente; rs = momento dell'ultimo azzeramento
+  const rs=Math.max(a.rs||0,b.rs||0);const out={attempts:[],qs:{},v:1};if(rs)out.rs=rs;const seen=new Set();
+  [...(a.attempts||[]),...(b.attempts||[])].forEach(x=>{if(x&&!seen.has(x.id)&&!(x.date<=rs)){seen.add(x.id);out.attempts.push(x)}});
   out.attempts.sort((x,y)=>x.date-y.date);out.attempts=out.attempts.slice(-300);
   out.pr=Object.assign({},b.pr||{},a.pr||{});
   const keys=new Set([...Object.keys(a.qs||{}),...Object.keys(b.qs||{})]);
   keys.forEach(k=>{const x=(a.qs||{})[k]||[0,0,0,0],y=(b.qs||{})[k]||[0,0,0,0];
-    out.qs[k]=(x[0]>=y[0])?x:y;});
+    const z=(x[3]>y[3]||(x[3]===y[3]&&x[0]>=y[0]))?x:y;if(z[3]>rs)out.qs[k]=z;});
   return out;
 }
 const local=lsGet(LKEY);if(local&&local.attempts)P=mergeP(P,local);P.pr=P.pr||{};
@@ -63,7 +63,7 @@ const local=lsGet(LKEY);if(local&&local.attempts)P=mergeP(P,local);P.pr=P.pr||{}
 // il nome resta solo su questo dispositivo; in graduatoria compare soltanto il codice
 const CKEY="sf-sim-me-v1";let ME=lsGet(CKEY);
 function setMe(c){ME=c;lsSet(CKEY,c);}
-function newCode(){const A="ACDEFHJKLMNPRTUVWXY3479";let c;do{c="AF-";for(let i=0;i<4;i++)c+=A[Math.floor(Math.random()*A.length)];}while(P.pr[c]);return c;}
+function newCode(){const A="ACDEFHJKLMNPRTUVWXY3479";let c;do{c="AF-";for(let i=0;i<6;i++)c+=A[Math.floor(Math.random()*A.length)];}while(P.pr[c]);return c;}
 function whoCreate(){const i=$("#who-n");const n=(i&&i.value||"").trim().replace(/\s+/g," ").slice(0,40);if(!n){if(i){i.focus();i.classList.add("bad");}return;}
   const ok=!!($("#who-ok")&&$("#who-ok").checked);const c=newCode();P.pr[c]={n,t:Date.now(),ok};setMe(c);save();view.who.step="code";view.who.code=c;renderWho();}
 function whoHTML(){const w=view.who;if(!w)return "";const S=w.next==="day"?"Simulazione stile esame · "+w.prefs.subs.map(sname).map(esc).join(", "):w.s?esc(SUBJ[w.s].name)+(w.next==="examHard"?" · difficile":w.next==="examUff"?" · prova ufficiale del 10 dicembre":w.next==="examStile"?" · stile 1° appello":w.next==="examScen"?" · scenario "+w.sc+" ("+SCEN[w.sc].t+")":""):"";let b;
@@ -83,7 +83,7 @@ function whoHTML(){const w=view.who;if(!w)return "";const S=w.next==="day"?"Simu
   return `<div class="overlay" data-act="whoClose"><div class="dialog stack" role="dialog" aria-modal="true" aria-labelledby="who-h"><div class="row" style="justify-content:space-between"><div><p class="eyebrow">${S}</p><h3 id="who-h">Prima di iniziare</h3></div><button class="btn ghost small" data-act="whoClose" aria-label="Chiudi">✕</button></div>${b}</div></div>`;}
 function renderWho(){let el=document.getElementById("who-root");if(!el){el=document.createElement("div");el.id="who-root";document.body.appendChild(el);}
   const keep={n:$("#who-n")&&$("#who-n").value,ok:$("#who-ok")&&$("#who-ok").checked};el.innerHTML=whoHTML();
-  const i=$("#who-n");if(i){if(keep.n)i.value=keep.n;i.focus();}const c=$("#who-ok");if(c&&keep.ok)c.checked=true;if(!view.who&&view.name==="home")render();}
+  const i=$("#who-n");if(i){if(keep.n)i.value=keep.n;i.focus();}const c=$("#who-ok");if(c&&keep.ok)c.checked=true;if(view.who&&!i){const f=document.querySelector("#who-root .btn.primary");if(f)f.focus();}if(!view.who&&view.name==="home")render();}
 
 /* ------------------------------------------------------------------ GRADUATORIA */
 function board(s){const g={};P.attempts.forEach(a=>{if(a.s!==s||a.mode!=="exam"||a.uff||!a.pid||(a.min||EXAM.minutes)>EXAM.minutes)return;const r=g[a.pid]=g[a.pid]||{code:a.pid,best:-99,sum:0,n:0,pass:0,last:0};r.best=Math.max(r.best,a.score);r.sum+=a.score;r.n++;if(a.score>=EXAM.pass)r.pass++;r.last=Math.max(r.last,a.date);});
@@ -93,6 +93,7 @@ const QKEY="sf-sim-queue-v1";
 const ONLINE=!!SHEET_URL&&(location.hostname.endsWith("github.io")||(SITE_URL&&location.href.startsWith(SITE_URL))||["localhost","127.0.0.1",""].includes(location.hostname));
 const PRIVACY=`<p><b>Chi tratta i dati.</b> L'associazione studentesca ALFARMA (Università della Calabria), contattabile su Instagram <a href="https://www.instagram.com/alfarmaunical/" target="_blank" rel="noopener">@alfarmaunical</a> o ai numeri indicati in fondo alla pagina.</p>
 <p><b>Quali dati.</b> Solo se dai il consenso: il nome che inserisci, il tuo codice personale e i risultati delle simulazioni d'esame (materia, data, durata, punteggio, risposte esatte, errate e omesse, argomenti da rivedere). Le esercitazioni non vengono inviate.</p>
+<p><b>Pre-graduatoria e segnalazioni.</b> Se compili «Com'è andato il primo appello?» e dai il consenso, inviamo nome, codice, esami superati e voti: è un consenso separato da quello delle simulazioni. Se segnali un errore inviamo la domanda e la nota che scrivi, senza il tuo nome.</p>
 <p><b>Perché.</b> Per la graduatoria generale, dove compare soltanto il codice e mai il nome, e per permettere all'associazione di seguire l'andamento degli studenti e organizzare attività di ripasso sugli argomenti più difficili.</p>
 <p><b>Base giuridica.</b> Il tuo consenso (art. 6, par. 1, lett. a del Regolamento UE 2016/679). È facoltativo: senza consenso il simulatore funziona allo stesso modo e i tuoi dati restano solo su questo dispositivo.</p>
 <p><b>Accedi con Google (facoltativo).</b> Se scegli di accedere, salviamo il tuo indirizzo email, il nome del tuo account Google e i tuoi progressi (storico delle prove, statistiche delle domande, codici personali creati) solo per ritrovarli su altri dispositivi. Non riceviamo la tua password né altri dati del tuo account Google. Puoi uscire quando vuoi e cancellare i dati salvati con «Elimina i dati salvati» nel riquadro dell'account.</p>
@@ -224,10 +225,11 @@ function fillMatch(q,ans){
   const a=norm(ans);
   if(q.c.some(c=>norm(c)===a))return {ok:true,how:"exact"};
   if(typeof q.n==="number"){let v=parseNum(ans);
-    if(v===null){const m=String(ans).trim().match(/^([+\-−]?\d[\d.,]*(?:\s*[×x*·]\s*10\^?\s*[+\-−]?\d+)?)\s*[a-zA-Zµμ°%\/²³·⁻¹ ]*$/);if(m)v=parseNum(m[1]);}
+    if(v===null){const m=String(ans).trim().match(/^([+\-−]?\d[\d.,]*(?:\s*[×x*·]\s*10(?:\^?\s*[+\-−]?\d+|[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+))?)\s*[a-zA-Zµμ°%\/²³·⁻¹ ]*$/);if(m)v=parseNum(m[1]);}
     if(v===null&&a in NUMW)v=NUMW[a];
     if(v!==null){let t=q.n;const tol=(q.tol!=null?q.tol:0.01);const near=x=>{if(q.abs){x=Math.abs(x);}const tt=q.abs?Math.abs(t):t;return Math.abs(x-tt)<=Math.max(Math.abs(tt)*tol,1e-9);};
-      const cands=[v];const raw=String(ans);
+      const cands=[v];const raw=String(ans);const th=raw.trim().match(/^\d{1,3}(?:\.\d{3})+(?![\d.,])/);if(th)cands.push(Number(th[0].replace(/\./g,"")));   // "1.000" = mille
+     
       if(/%/.test(raw))cands.push(v/100);                       // "50%" per una frazione 0,5
       if(/%/.test(q.q)&&Math.abs(v)<=1)cands.push(v*100);        // "0,5" o "1/2" quando si chiede una percentuale
       if(/1\s*\/\s*……/.test(q.q)&&v>0&&v<1)cands.push(1/v);     // "1/8" quando si chiede il denominatore
@@ -247,6 +249,8 @@ function fillMatch(q,ans){
     if(osa(inp,cc)<=thr&&!guarded(cc,inp))return {ok:true,how:"typo"};
     const fc=formKey(c);if(fc.length>=5&&osa(fk,fc)<=thr&&!guarded(cc,inp))return {ok:true,how:"typo"};}
   return {ok:false};}
+// completamenti numerici senza valore esplicito: si ricava dalla prima risposta accettata
+BANK.forEach(q=>{if(q.c&&q.n==null){const v=parseNum(q.c[0]);if(v!==null){q.n=v;q.tol=Number.isInteger(v)&&Math.abs(v)<100?0:.01;}}});
 function checkFill(q,ans){return fillMatch(q,ans).ok;}
 function scoreOf(c,w){return c*EXAM.right+w*EXAM.wrong;}
 function verdict(score){if(score>=EXAM.max)return "30 e lode";if(score>=EXAM.pass)return "Superato";return "Non superato";}
@@ -337,7 +341,11 @@ function daysTo(d){return Math.max(0,Math.ceil((d-Date.now())/86400000));}
 /* ------------------------------------------------------------------ state */
 let view={name:"home"};let tick=null;
 
-function go(v){view=v;clearInterval(tick);render();window.scrollTo(0,0);}
+function go(v){view=v;clearInterval(tick);pushNav();render();window.scrollTo(0,0);}
+// il tasto Indietro del telefono torna alla home del simulatore invece di uscire dal sito
+function pushNav(){if(view.name!=="home"&&!(history.state&&history.state.sf))try{history.pushState({sf:1},"");}catch(e){}}
+window.addEventListener("popstate",()=>{if(view.name==="home")return;if(view.name==="exam"){readFill();persistDraft();}if(view.who){view.who=null;renderWho();}view.rep=view.ask=null;renderRep();go2({name:"home"});});
+function go2(v){view=v;clearInterval(tick);render();window.scrollTo(0,0);}
 
 /* ------------------------------------------------------------------ HOME */
 function subjStats(s){const at=P.attempts.filter(a=>a.s===s&&a.mode==="exam"&&!a.uff&&(!a.fix||a.paper));const best=at.length?Math.max(...at.map(a=>a.score)):null;const last=at.length?at[at.length-1].score:null;const passed=at.filter(a=>a.score>=EXAM.pass).length;return{at,best,last,passed};}
@@ -348,7 +356,7 @@ function homeHTML(){
     <img class="hero-logo" src="${LOGO}" alt="alfarma UNICAL">${t==="oggi"?`<p class="sync" id="sync">${syncHTML()}</p>`:""}</div></header>${navHTML()}
   <div class="wrap stack home">`;
   h+=acctHTML();
-  if(draft&&draft.items){h+=`<div class="confirm"><b>Hai una simulazione di ${esc(sname(draft.s))} lasciata a metà.</b><div class="row"><button class="btn primary" data-act="resume">Riprendi</button><button class="btn ghost" data-act="discard">Scarta</button></div></div>`;}
+  if(draft&&draft.items){h+=`<div class="confirm">${isLate(draft)?`<b>La simulazione di ${esc(sname(draft.s))} è scaduta.</b><p>I 50 minuti sono passati mentre eri via. Puoi correggere le ${draft.items.filter(i=>i.ans!=null).length} risposte che avevi dato: vale come esercitazione, non come voto.</p><div class="row"><button class="btn primary" data-act="lateFix">Correggi quello che ho fatto</button><button class="btn ghost" data-act="discard">Scarta</button></div>`:`<b>Hai una ${draft.opts&&draft.opts.fix?"correzione":"simulazione"} di ${esc(sname(draft.s))} a metà.</b>${draft.timed?`<p>Il tempo continua a scorrere: restano circa ${Math.ceil(examLeft(draft)/60000)} minuti.</p>`:""}<div class="row"><button class="btn primary" data-act="resume">Riprendi</button><button class="btn ghost" data-act="discard">Scarta</button></div>`}</div>`;}
   const dy=lsGet(YKEY);if(!(draft&&draft.items)&&dy&&dy.subs&&dy.idx<dy.subs.length){h+=`<div class="confirm"><b>Hai una simulazione stile esame in corso: manca ${dy.subs.length-dy.idx===1?"l'ultima prova":"ancora "+(dy.subs.length-dy.idx)+" prove"} (prossima: ${esc(sname(dy.subs[dy.idx]))}).</b><div class="row"><button class="btn primary" data-act="dayResume">Riprendi</button><button class="btn ghost" data-act="dayDiscard">Scarta</button></div></div>`;}
   if(t==="oggi")h+=todayHTML()+loginCardHTML()+forecastHTML()+pgCardHTML()+`<section class="panel rv"><div><h2>Cosa cambia con il 2° appello</h2><p class="muted">Regole, date e strategie in una mini guida.</p></div><a class="btn" href="guida-secondo-appello.pdf" target="_blank" rel="noopener">Apri la guida</a></section>`;
   else if(t==="simula")h+=simulaHTML();else if(t==="allena")h+=allenaHTML();else h+=progHTML();
@@ -357,7 +365,7 @@ function homeHTML(){
   <p><b>Instagram:</b> <a href="https://www.instagram.com/alfarmaunical/" target="_blank" rel="noopener">@alfarmaunical</a></p>
   <p><b>Dove trovarci:</b> al Polifunzionale dell'UNICAL, di fronte al Poli Bistrot. <a class="maplink" href="https://www.google.com/maps/search/?api=1&amp;query=Alfarma%20-%20Associazione%20Studentesca&amp;query_place_id=ChIJv1rvz5WZPxMR6It4faIMo28" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>Apri in Google Maps</a></p>
   ${ONLINE?`<p><button class="linkish" data-act="privacy">Informativa privacy</button></p>`:""}
-  <p><b>Contatti:</b> Ettore <a href="tel:+393249855554">324 985 5554</a> · Letizia <a href="tel:+393349868686">334 986 8686</a></p></div><p>Le domande sono originali, scritte sui syllabus ministeriali e tarate sugli appelli 2025/26 e sugli eserciziari più usati: non sono domande ufficiali né copiate dai libri. Affianca sempre le simulazioni del Ministero e degli atenei.</p>${uiHTML()}<p>Formato e punteggi secondo il decreto per l'a.a. 2026/27 (21 multipla + 10 completamento, 50 minuti, −0,1 per risposta errata).</p></footer></div>`;
+  <p><b>Contatti:</b> Ettore <a href="tel:+393249855554">324 985 5554</a> · Letizia <a href="tel:+393349868686">334 986 8686</a></p></div><p>Le domande sono originali, scritte sui syllabus ministeriali e tarate sugli appelli e sugli eserciziari più usati. Le uniche ufficiali sono quelle della prova del 10 dicembre, riportate nella loro sezione. Affianca sempre le simulazioni del Ministero e degli atenei.</p>${uiHTML()}<p>Formato e punteggi secondo il decreto per l'a.a. 2026/27 (21 multipla + 10 completamento, 50 minuti, −0,1 per risposta errata).</p></footer></div>`;
   return h;}
 
 /* ------------------------------------------------------------------ PRE-GRADUATORIA */
@@ -394,12 +402,13 @@ async function pgSend(){const f=pgRead(),r0=lsGet(PGKEY);const n=f.n!=null?f.n:(
   if(!f.err)for(const k of sel){const raw=String((f.v&&f.v[k]!=null?f.v[k]:(r0&&r0.v[k]!=null?r0.v[k]:""))).replace(",",".").trim();const x=Number(raw);
     if(!raw||isNaN(x)||x<18||x>31||Math.abs(x*10-Math.round(x*10))>1e-9){f.err=`Il voto di ${sname(k)} deve essere tra 18 e 31 (massimo un decimale).`;break;}v[k]=Math.round(x*10)/10;}
   if(f.err){render();return;}
-  if(!ME||!P.pr[ME]){const c=newCode();P.pr[c]={n:name.slice(0,40),t:Date.now(),ok:true};setMe(c);save();}
-  const sc=pgScore(v);const rec={code:ME,name,n,v,pts:sc.pts,t:Date.now()};
+  if(!ME||!P.pr[ME]){const c=newCode();P.pr[c]={n:name.slice(0,40),t:Date.now(),ok:false};setMe(c);save();}
+  let code=r0&&r0.me===ME&&r0.code||ME;let key=lsGet("sf-key-v1");if(!key){key=Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,"0")).join("");lsSet("sf-key-v1",key);}
+  const sc=pgScore(v);const rec={code,me:ME,name,n,v,pts:sc.pts,t:Date.now()};
   f.busy=true;render();
-  try{const j=await api({act:"pregrad",code:ME,name,n,v});if(j&&j.ok){rec.sent=true;}else{rec.sent=false;f.err=j&&j.err==="dati"?"Dati non validi, controlla i voti.":"Invio non riuscito, riprova tra poco.";}}
+  try{let j=await api({act:"pregrad",code,name,n,v,k:key});if(j&&j.err==="codice"){rec.code=code=newCode();j=await api({act:"pregrad",code,name,n,v,k:key});}if(j&&j.ok){rec.sent=true;}else{rec.sent=false;f.err=j&&j.err==="dati"?"Dati non validi, controlla i voti.":"Invio non riuscito, riprova tra poco.";}}
   catch(e){rec.sent=false;f.err="Invio non riuscito: controlla la connessione e riprova.";}
-  lsSet(PGKEY,rec);f.busy=false;render();}
+  lsSet(PGKEY,rec);lsSet(PLK,null);f.busy=false;render();}
 /*__NUOVO__*/
 /* ------------------------------------------------------------------ EXAM */
 function startExam(s,items,mode,opts){
@@ -436,7 +445,7 @@ function examHTML(){
     let cls=(x.ans!=null&&x.ans!=="")?"ans":"";if(isPractice&&x.checked){cls=x.ok===true?"r-ok":x.ok===false?"r-bad":"r-om";}
     h+=`<button class="nav-cell ${cls} ${i===ex.cur?"cur":""} ${x.flag?"flag":""}" data-act="goto" data-i="${i}" aria-label="Domanda ${i+1}">${i+1}</button>`;});
   h+=`</div>${!isPractice?`<p class="note">Le domande con il pallino giallo sono segnate per un secondo controllo. Puoi cambiare risposta fino alla consegna.</p>`:""}</section>
-  <div class="row"><button class="btn ghost" data-act="quit">${isPractice?"Esci senza salvare":"Abbandona la simulazione"}</button></div></div>`;
+  <div class="row"><button class="btn ghost" data-act="quit">${isPractice?"Esci":"Abbandona la simulazione"}</button></div></div>`;
   return h;}
 function exclHTML(q){return q.x?`<span class="excl"><b>Per esclusione:</b> ${esc(q.x)}</span>`:"";}
 function persistDraft(){if(view.name==="exam"&&view.ex.mode==="exam"&&!view.ex.submitted)lsSet(DKEY,view.ex);}
@@ -447,12 +456,13 @@ function submitExam(){
   ex.items.forEach(it=>{checkItem(it);});
   const isPractice=ex.mode!=="exam";
   const counted=isPractice?ex.items.filter(it=>it.checked||it.ok!==null):ex.items;
-  counted.forEach(it=>recordAnswer(QI[it.id],it.ok));
   const c=counted.filter(i=>i.ok===true).length,w=counted.filter(i=>i.ok===false).length,o=ex.items.length-c-w;
+  if(!isPractice&&c+w===0&&!(ex.opts&&ex.opts.day)){lsSet(DKEY,null);go({name:"home"});view.ask={msg:"Prova consegnata in bianco",d:"Non avevi dato nessuna risposta, quindi non l'ho registrata nelle statistiche."};renderRep();return;}
+  if(c+w)counted.forEach(it=>{if(!it.rec)recordAnswer(QI[it.id],it.ok);});
   const units={};ex.items.forEach(it=>{const u=QI[it.id].u;units[u]=units[u]||[0,0];units[u][1]++;if(it.ok===true)units[u][0]++;});
-  const O=ex.opts||{};const a={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),pid:ex.mode==="exam"&&!O.errs&&!O.fix?(ex.pid||null):null,s:ex.s,mode:ex.mode==="exam"?(O.errs?"errsim":"exam"):"practice",hard:!!O.hard,uff:!!O.uff,sa:!!O.sa,fix:!!O.fix,paper:!!O.paper,rv:ex.mode==="review",sc:O.sc||null,date:Date.now(),score:Math.round(scoreOf(c,w)*100)/100,correct:c,wrong:w,omitted:o,n:ex.items.length,dur:Date.now()-ex.start,units};
+  const O=ex.opts||{};const a={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),pid:ex.mode==="exam"&&!O.errs&&!O.fix?(ex.pid||null):null,s:ex.s,mode:ex.mode==="exam"?(O.errs?"errsim":"exam"):"practice",hard:!!O.hard,uff:!!O.uff,sa:!!O.sa,fix:!!O.fix,paper:!!O.paper,rv:ex.mode==="review",sc:O.sc||null,date:Date.now(),score:Math.round(scoreOf(c,w)*100)/100,correct:c,wrong:w,omitted:o,n:ex.items.length,dur:ex.timed?Math.min(ex.limit,Date.now()-ex.start):Date.now()-ex.start,units};if(ex.mode==="late")a.late=true;
   if(ex.mode==="exam"&&!O.fix&&Math.round(ex.limit/60000)!==EXAM.minutes)a.min=Math.round(ex.limit/60000);if(O.day)a.day=O.day.id;
-  if(isPractice&&c+w===0){lsSet(DKEY,null);go({name:"home"});return;}
+  if(isPractice&&c+w===0){go({name:"home"});return;}
   P.attempts.push(a);P.attempts=P.attempts.slice(-300);saveRev(a,ex);save();if(O.paper)lsSet(PAPK,null);if(a.mode==="exam"&&!a.uff&&(a.min||EXAM.minutes)<=EXAM.minutes)enqueue(a,ex);if(ex.mode==="exam")lsSet(DKEY,null);
   if(O.day){const d=O.day;DAYRES[a.id]={ex,a};d.done=(d.done||[]).concat(a.id);d.idx++;
     if(d.idx<d.subs.length){d.until=Date.now()+d.pause*60000;lsSet(YKEY,d);go({name:"pause",day:d});}
@@ -508,7 +518,7 @@ function planHTML(ex,a){
   const omMc=ex.items.filter(it=>it.ok===null&&QI[it.id].t==="mc").length,omF=ex.items.filter(it=>it.ok===null&&QI[it.id].t==="fill").length;
   if(isExam&&omMc>=2)tips.push(["Non lasciare in bianco la multipla",`Hai lasciato ${omMc} domande a risposta multipla senza risposta. Con 5 alternative e penalità di −0,1, anche una risposta del tutto casuale vale in media <b>+0,12 punti</b>; se riesci a escludere un'alternativa sale a +0,175. Rispondi sempre, partendo dall'eliminare le opzioni sicuramente false.`]);
   if(isExam&&omF>=3)tips.push(["Completamento: scrivi comunque un'ipotesi",`${omF} domande a completamento sono rimaste vuote. Un errore costa solo 0,1: se hai un'idea del termine o dell'ordine di grandezza del risultato, scrivilo.`]);
-  if(isExam){const used=a.dur/60000;
+  if(isExam&&!a.fix){const used=a.dur/60000;
     if(used>=EXAM.minutes-0.5&&a.omitted>0)tips.push(["Gestione del tempo",`Il tempo è finito prima che rispondessi a tutto. Hai circa <b>1 minuto e 37 secondi</b> per domanda: fai un primo giro rispondendo solo a ciò che sai subito, segna con la bandierina le domande lunghe o di calcolo e torna su quelle alla fine.`]);
     else if(used<EXAM.minutes*0.6&&a.score<EXAM.pass)tips.push(["Usa tutto il tempo",`Hai consegnato dopo ${Math.max(1,Math.round(used))} minut${Math.max(1,Math.round(used))>1?"i":"o"} su ${EXAM.minutes}. Il tempo avanzato serve a rileggere le domande con «NON», «ECCETTO» o «FALSA», ricontrollare i calcoli e le unità di misura.`]);}
   if(typ.mc[1]>=4&&typ.fill[1]>=3){const pm=pct(...typ.mc),pf=pct(...typ.fill);
@@ -617,9 +627,10 @@ function daySumHTML(){const d=view.day;const rows=dayDoneRows(d);const ok=rows.f
   ${d.min>EXAM.minutes?`<p class="muted small">Con ${d.min} minuti per prova queste simulazioni non entrano in graduatoria.</p>`:""}
   <div class="row"><button class="btn primary" data-act="daySetup">Nuova simulazione stile esame</button><button class="btn" data-act="home">Torna alla home</button></div></section></div>`;
   return h;}
-function render(){const app=$("#app");document.body.dataset.v=view.name;if(view.name==="home"&&curTab()==="progressi")loadGB();
+function render(){const fk=focusKey();render0();focusBack(fk);}
+function render0(){const app=$("#app");document.body.dataset.v=view.name;if(view.name==="home"&&curTab()==="progressi")loadGB();
   if(view.name==="home"){app.innerHTML=homeHTML();drawGBtn();}
-  else if(view.name==="exam"){app.innerHTML=examHTML();if(view.ex.timed&&!view.ex.submitted){clearInterval(tick);tick=setInterval(()=>{const left=examLeft(view.ex);const t=$("#timer");if(t){t.textContent=fmtTime(left);t.classList.toggle("low",left<5*60000);}if(left<=0){clearInterval(tick);submitExam();}},500);}
+  else if(view.name==="exam"){app.innerHTML=examHTML();if(view.ex.timed&&!view.ex.submitted){clearInterval(tick);tick=setInterval(()=>{const left=examLeft(view.ex);const t=$("#timer");if(t){t.textContent=fmtTime(left);t.classList.toggle("low",left<5*60000);}if(left<=0){clearInterval(tick);if(left<-600000)lateFix(view.ex);else submitExam();}},500);}
     const inp=document.querySelector(".fill input:not([disabled])");if(inp){inp.addEventListener("input",()=>{readFill();persistDraft();updateCounter();});inp.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();act(view.ex.mode==="exam"||view.ex.items[view.ex.cur].checked?"next":"check");}});}}
   else if(view.name==="result")app.innerHTML=resultHTML();
   else if(view.name==="practice")app.innerHTML=practiceHTML();
@@ -638,7 +649,7 @@ function act(a,d){d=d||{};
   const ex=view.ex;
   switch(a){
   case "home":go({name:"home"});break;
-  case "pgOpen":view={name:"pregrad",pg:{}};render();window.scrollTo(0,0);break;
+  case "pgOpen":go({name:"pregrad",pg:{}});break;
   case "pgN":{const f=pgRead();f.n=+d.n;const r=lsGet(PGKEY);f.sel=(f.sel||(r?ORDER.filter(k=>r.v[k]!=null):[])).slice(0,f.n);render();break;}
   case "pgSel":{const f=pgRead();const r=lsGet(PGKEY);let sel=(f.sel||(r?ORDER.filter(k=>r.v[k]!=null):[])).slice();const n=f.n!=null?f.n:(r?r.n:0);
     if(sel.includes(d.s))sel=sel.filter(x=>x!==d.s);else{sel.push(d.s);if(sel.length>n)sel.shift();}f.sel=ORDER.filter(k=>sel.includes(k));render();break;}
@@ -691,30 +702,32 @@ function act(a,d){d=d||{};
   case "clear":ex.items[ex.cur].ans=null;persistDraft();render();break;
   case "flag":ex.items[ex.cur].flag=!ex.items[ex.cur].flag;persistDraft();render();break;
   case "hint":ex.items[ex.cur].hint=true;render();break;
-  case "check":{readFill();const it=ex.items[ex.cur];checkItem(it);it.checked=true;render();break;}
+  case "check":readFill();checkNow(ex);render();break;
   case "prev":readFill();if(ex.cur>0){ex.cur--;persistDraft();render();}break;
-  case "next":readFill();if(ex.mode!=="exam"&&!ex.items[ex.cur].checked&&ex.items[ex.cur].ans!=null){const it=ex.items[ex.cur];checkItem(it);it.checked=true;render();break;}
+  case "next":readFill();if(ex.mode!=="exam"&&!ex.items[ex.cur].checked&&ex.items[ex.cur].ans!=null){checkNow(ex);render();break;}
     if(ex.cur<ex.items.length-1){ex.cur++;persistDraft();render();window.scrollTo({top:0});}else{ex.confirm=true;render();window.scrollTo({top:0});}break;
   case "goto":readFill();ex.cur=+d.i;persistDraft();render();window.scrollTo({top:0});break;
   case "askSubmit":readFill();ex.confirm=true;render();window.scrollTo({top:0});break;
   case "cancelSubmit":ex.confirm=false;render();break;
   case "submit":submitExam();break;
-  case "quit":if(ex.mode==="exam"){if(!ex.quitAsk){ex.quitAsk=true;ex.confirm=false;render();showQuit();break;}}lsSet(DKEY,null);go({name:"home"});break;
+  case "quit":if(ex.mode==="exam"){if(!ex.quitAsk){ex.quitAsk=true;ex.confirm=false;render();showQuit();break;}lsSet(DKEY,null);}go({name:"home"});break;
   case "quitYes":if(ex&&ex.opts&&ex.opts.day)lsSet(YKEY,null);lsSet(DKEY,null);go({name:"home"});break;
   case "filter":view.filter=d.f;render();break;
   case "askreset":view.confirmReset=true;render();break;
   case "noreset":view.confirmReset=false;render();break;
-  case "reset":P={attempts:[],qs:{},v:1,pr:P.pr||{}};lsSet(DKEY,null);save();view.confirmReset=false;render();break;
+  case "reset":P={attempts:[],qs:{},v:1,pr:P.pr||{},rs:Date.now()};lsSet(RVK,null);lsSet(RKEY,null);lsSet(DKEY,null);save();view.confirmReset=false;render();break;
   }}
 function showQuit(){const wrap=document.querySelector(".wrap");const box=document.createElement("div");box.className="confirm";box.innerHTML=`<b>Abbandonare la simulazione?</b><p>Le risposte date finora non verranno salvate.</p><div class="row"><button class="btn danger" data-act="quitYes">Abbandona</button><button class="btn ghost" data-act="quitNo">Continua la prova</button></div>`;wrap.prepend(box);window.scrollTo({top:0});}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(!b)return;if(b.classList.contains("overlay")&&e.target!==b)return;if(b.tagName==="INPUT")return;if(b.dataset.act==="quitNo"){view.ex.quitAsk=false;render();return;}e.preventDefault();act(b.dataset.act,b.dataset);});
 document.addEventListener("change",e=>{const b=e.target.closest("input[data-act]");if(b)act(b.dataset.act,b.dataset);});
-document.addEventListener("keydown",e=>{if(view.rep){if(e.key==="Escape"){view.rep=null;renderRep();}return;}if(view.name==="flash"&&view.i<view.L.length){if(!view.rev&&(e.key===" "||e.key==="Enter")&&e.target.tagName!=="BUTTON"){e.preventDefault();act("flip");}else if(view.rev&&e.key==="1")act("flNo");else if(view.rev&&e.key==="2")act("flOk");return;}if(view.who){if(e.key==="Escape"){view.who=null;renderWho();}else if(e.key==="Enter"&&e.target.id==="who-n"){e.preventDefault();whoCreate();}return;}if(view.name!=="exam"||e.target.tagName==="INPUT"||e.target.tagName==="SELECT"||e.target.tagName==="TEXTAREA")return;const ex=view.ex;const it=ex.items[ex.cur];const q=QI[it.id];
+document.addEventListener("keydown",e=>{if(e.key==="Tab"&&trapTab(e))return;if(view.rep||view.ask){if(e.key==="Escape"){view.rep=view.ask=null;renderRep();}return;}if(view.name==="flash"&&view.i<view.L.length){if(!view.rev&&(e.key===" "||e.key==="Enter")&&e.target.tagName!=="BUTTON"){e.preventDefault();act("flip");}else if(view.rev&&e.key==="1")act("flNo");else if(view.rev&&e.key==="2")act("flOk");return;}if(view.who){if(e.key==="Escape"){view.who=null;renderWho();}else if(e.key==="Enter"&&e.target.id==="who-n"){e.preventDefault();whoCreate();}return;}if(view.name!=="exam"||e.target.tagName==="INPUT"||e.target.tagName==="SELECT"||e.target.tagName==="TEXTAREA")return;const ex=view.ex;const it=ex.items[ex.cur];const q=QI[it.id];if(e.key==="Enter"||e.key===" "||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.key==="ArrowRight"){act("next");}else if(e.key==="ArrowLeft"){act("prev");}
   else if(q.t==="mc"&&/^[a-eA-E1-5]$/.test(e.key)&&!it.checked){const k=/\d/.test(e.key)?+e.key-1:"abcde".indexOf(e.key.toLowerCase());if(k<it.ord.length)act("choose",{o:it.ord[k]});}});
 window.addEventListener("pagehide",()=>{if(view.name==="exam"){readFill();persistDraft();}});
 
 window.__sim={fillMatch,TP,TOPICS,BANK,checkFill,parseNum,norm,buildExam,EXAM,P:()=>P};
+// la pre-graduatoria attivava per errore anche il consenso all'invio delle simulazioni: si azzera una volta e si richiede
+{const r=lsGet(PGKEY);if(r&&r.me===undefined){const p=P.pr[r.code];if(p&&p.ok&&Math.abs(p.t-r.t)<60000){p.ok=false;lsSet(LKEY,P);}r.me=r.code;lsSet(PGKEY,r);}}
 applyUI();render();if("serviceWorker" in navigator&&location.protocol==="https:"&&location.hostname.endsWith("github.io"))navigator.serviceWorker.register("sw.js").catch(()=>{});initCloud();flush();loadGIS();pullAcct();if(location.hash==="#privacy"){view.who={step:"privacy"};renderWho();}
 })();
 </script>

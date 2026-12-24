@@ -14,21 +14,25 @@ function markAct(){const a=lsGet(ACTK)||{};const t=today();a[t]=(a[t]||0)+1;Obje
 function actDays(){const D=new Set(Object.keys(lsGet(ACTK)||{}).map(Number));P.attempts.forEach(a=>D.add(dayN(a.date)));return D;}
 function streak(){const D=actDays();let t=today(),n=0;if(!D.has(t))t--;while(D.has(t)){n++;t--;}return n;}
 
-/* ripasso dilazionato: una domanda sbagliata o lasciata in bianco torna dopo 1, 2, 4 e 7 giorni; ogni risposta giusta alla scadenza la fa avanzare */
-const GAPS=[1,2,4,7];
+/* ripasso dilazionato: una domanda sbagliata o lasciata in bianco torna il giorno dopo e, se è giusta, ancora dopo 3 giorni; poi è chiusa.
+   Con 18 giorni e circa 13 errori a prova, più ritorni di così creano un arretrato che nessuno smaltisce. */
+const GAPS=[1,3];
 function boxOf(st){return st[4]!=null?st[4]:st[1]>0?(st[1]>=st[2]?0:2):null;}
-function isDue(st){const b=boxOf(st);return b!=null&&b<GAPS.length&&dayN(st[3])+GAPS[b]<=today();}
-function dueList(s){return BY[s].filter(q=>isDue(qstat(q.id))).sort((a,b)=>{const x=qstat(a.id),y=qstat(b.id);return boxOf(x)-boxOf(y)||(y[1]-y[2])-(x[1]-x[2])||x[3]-y[3];});}
+function dueDay(st){const b=boxOf(st);if(b==null||b>=GAPS.length)return Infinity;const d=dayN(st[3]),x=dayN(+APP2)-1;return d<x?Math.min(d+GAPS[b],x):d+GAPS[b];}
+function isDue(st){return dueDay(st)<=today();}
+function dueList(s){return BY[s].filter(q=>isDue(qstat(q.id))).sort((a,b)=>{const x=qstat(a.id),y=qstat(b.id);return dueDay(x)-dueDay(y)||boxOf(y)-boxOf(x)||(y[1]-y[2])-(x[1]-x[2]);});}
 function learnStats(s){let run=0,done=0;BY[s].forEach(q=>{const b=boxOf(qstat(q.id));if(b==null)return;if(b>=GAPS.length)done++;else run++;});return {run,done};}
 
 /* stima: media pesata delle ultime 6 simulazioni complete (contano di più le recenti), senza la prova ufficiale di cui si conoscono le risposte */
 function realSims(s){return P.attempts.filter(a=>a.s===s&&a.mode==="exam"&&!a.uff&&(!a.fix||a.paper)&&(a.min||EXAM.minutes)<=EXAM.minutes);}
-function forecast(s){const L=realSims(s).slice(-6);if(L.length<3)return {n:L.length};let W=0,m=0;L.forEach((a,i)=>{const w=i+1;W+=w;m+=w*a.score;});m/=W;let v=0;L.forEach((a,i)=>{v+=(i+1)*(a.score-m)**2;});const sd=Math.max(1.5,Math.sqrt(v/W));
+// scenari C e D e simulazioni difficili non contano: hanno un'altra taratura
+function fcSims(s){return realSims(s).filter(a=>!a.hard&&a.sc!=="C"&&a.sc!=="D");}
+function forecast(s){const L=fcSims(s).slice(-6);if(L.length<3)return {n:L.length};let W=0,m=0;L.forEach((a,i)=>{const w=i+1;W+=w;m+=w*a.score;});m/=W;let v=0;L.forEach((a,i)=>{v+=(i+1)*(a.score-m)**2;});const sd=Math.max(1.5,Math.sqrt(v/W));
   return {n:L.length,m,lo:Math.max(0,m-sd),hi:Math.min(EXAM.max,m+sd),k:m-sd>=EXAM.pass?"ok":m+sd<EXAM.pass?"bad":"mid"};}
 const FCT={ok:"Sopra il 18",mid:"In bilico",bad:"Sotto il 18"};
 function r1(x){return fmt(Math.round(x*10)/10);}
 function forecastHTML(){const T=targets(),pg=lsGet(PGKEY);
-  let h=`<section class="panel stack"><div><h2>A che punto sei</h2><p class="muted small">Stima dalle tue ultime simulazioni, non una previsione del voto vero.</p></div><div class="fc">`;
+  let h=`<section class="panel stack"><div><h2>A che punto sei</h2><p class="muted small">Stima dalle ultime simulazioni di livello d'esame (non contano quelle difficili e gli scenari C e D). Non è una previsione del voto vero.</p></div><div class="fc">`;
   ORDER.forEach(s=>{const f=forecast(s),v=pg&&pg.v?pg.v[s]:null;const done=v!=null&&!T.includes(s);
     h+=`<div class="fc-row ${SUBJ[s].cls}"><div class="fc-h"><b>${esc(sname(s))}</b>${done?`<span class="pill ok">Superato: ${fmt(v)}</span>`:f.m!=null?`<span class="pill ${f.k==="mid"?"warn":f.k}">${FCT[f.k]}</span>`:`<span class="pill neutral">${f.n}/3 simulazioni</span>`}</div>
     ${done?"":f.m!=null?`<div class="fc-bar" role="img" aria-label="Tra ${r1(f.lo)} e ${r1(f.hi)} su 31"><i style="left:${f.lo/31*100}%;width:${Math.max(2,(f.hi-f.lo)/31*100)}%"></i><u style="left:${f.m/31*100}%"></u><s style="left:${18/31*100}%"></s></div><small class="muted">Di solito fai tra <b>${r1(f.lo)}</b> e <b>${r1(f.hi)}</b></small>`:`<small class="muted">Servono ${3-f.n} simulazion${3-f.n===1?"e":"i"} per la stima.</small>`}</div>`;});
@@ -39,33 +43,41 @@ function forecastHTML(){const T=targets(),pg=lsGet(PGKEY);
   return h+`</section>`;}
 
 /* piano di oggi */
-function focusS(){const T=targets(),t=today();const ex=P.attempts.filter(a=>a.mode==="exam"&&!a.fix&&dayN(a.date)===t&&T.includes(a.s));if(ex.length)return ex[ex.length-1].s;
+const simOk=a=>a.mode==="exam"&&(!a.fix||a.paper)&&a.correct+a.wrong>=16;
+function rvDay(){const r=lsGet("sf-rvd-v1");return r&&r.d===today()?r:{d:today(),n:0};}
+function focusS(){const T=targets(),t=today();const ex=P.attempts.filter(a=>simOk(a)&&dayN(a.date)===t&&T.includes(a.s));if(ex.length)return ex[ex.length-1].s;
   const last=s=>{const L=realSims(s);return L.length?L[L.length-1].date:0;};
   return T.slice().sort((a,b)=>dayN(last(a)||0)-dayN(last(b)||0)||((forecast(a).m||0)-(forecast(b).m||0)))[0];}
 function weakUnit(s){const U=Object.keys(SUBJ[s].units).map(u=>{let n=0,sn=0;BY[s].forEach(q=>{if(String(q.u)!==u)return;n++;if(qstat(q.id)[0])sn++;});return {u,r:sn/(n||1)};});return U.sort((a,b)=>a.r-b.r)[0].u;}
 function tasks(){const t=today(),T=targets(),f=focusS(),A=P.attempts.filter(a=>dayN(a.date)===t);const L=[];const left=dayN(+APP2)-t;
-  const due=T.map(s=>({s,n:dueList(s).length})).sort((a,b)=>b.n-a.n);const tot=due.reduce((a,x)=>a+x.n,0);const rv=A.some(a=>a.rv);
-  if(rv)L.push({ok:true,t:"Ripasso degli errori",d:tot?`Fatto. Se hai tempo ce ne sono altre ${tot} nella sezione Allenati.`:"Finito: le domande sbagliate torneranno nei prossimi giorni."});
-  else if(tot)L.push({ok:false,t:"Ripassa i tuoi errori",d:`${Math.min(15,due[0].n)} domande di ${sname(due[0].s)} che avevi sbagliato o saltato.`,b:"Ripassa",a:"review",x:`data-s="${due[0].s}"`});
-  if(left>1||left<0){const sim=A.find(a=>a.mode==="exam"&&!a.fix);
+  const due=T.map(s=>({s,n:dueList(s).length})).sort((a,b)=>b.n-a.n);const tot=due.reduce((a,x)=>a+x.n,0);
+  const dn=rvDay().n,goal=Math.min(left<=2?15:30,dn+tot);
+  if(goal){const ok=dn>=goal||!tot;L.push({ok,t:"Ripassa i tuoi errori",d:ok?(tot?"Fatto per oggi. Le altre tornano domani.":"Finito: per oggi non c'è altro da rivedere."):`${dn?`Fatte ${dn} di ${goal}. Ora`:`${goal} domande in tutto. Si parte da`} ${sname(due[0].s)}.`,b:dn?"Continua":"Ripassa",a:"review",x:`data-s="${due[0].s}"`});}
+  if(left<=2){const fd=lsGet("sf-form-v1")===t;L.push({ok:fd,t:"Rileggi il formulario",d:"Dieci minuti a materia, senza imparare cose nuove.",b:"Apri",a:"form",x:`data-s="${f}"`});
+    L.push({ok:!!(lsGet(ACTK)||{})[t],t:"20 flashcard",d:`Richiamo veloce di ${sname(f)}.`,b:"Inizia",a:"flash",x:`data-s="${f}"`});return L;}
+  const day=A.find(a=>a.day),rec=P.attempts.some(a=>a.day&&dayN(a.date)>=t-5);
+  if(!P.attempts.length&&!Object.keys(P.qs).length)L.push({ok:false,t:"Prova 5 domande",d:"Due minuti, senza timer e senza registrarti: vedi subito com'è fatto.",b:"Prova",a:"try5",x:`data-s="${f}"`});
+  if(left<=6&&T.length>1&&(day||!rec))L.push({ok:!!day,t:"Tre prove di fila",d:"L'11 gennaio le prove sono lo stesso giorno: fai una prova generale con le pause.",b:"Prepara",a:"daySetup",x:""});
+  else{const sim=A.find(simOk);
     L.push({ok:!!sim,t:`Una simulazione di ${sname(f)}`,d:sim?`Fatta: ${fmt(sim.score)} su 31.`:`31 domande in 50 minuti, senza interruzioni.`,b:"Inizia",a:"exam",x:`data-s="${f}"`});}
   const g=gapTopics(f)[0];const pr=A.some(a=>a.mode==="practice"&&!a.rv);
   if(g)L.push({ok:pr,t:"Allena il tuo punto debole",d:`${g.t.n} (${sname(f)}): ${g.pc}% esatte finora.`,b:"Allenati",a:"practiceTopic",x:`data-s="${f}" data-tp="${g.t.id}"`});
   else{const u=weakUnit(f);L.push({ok:pr,t:"Un argomento che hai visto poco",d:`${SUBJ[f].units[u]} (${sname(f)}), 15 domande con correzione subito.`,b:"Allenati",a:"unitGo",x:`data-s="${f}" data-u="${u}"`});}
   return L;}
-function todayHTML(){const dd=dayN(+APP2)-today(),T=targets(),L=tasks(),sk=streak(),dn=L.filter(x=>x.ok).length;
+function todayHTML(){const dd=dayN(+APP2)-today(),T=targets(),L=dd>0?tasks():[],sk=streak(),dn=L.filter(x=>x.ok).length;
   let h=`<section class="panel today"><div class="cd">${dd>0?`<b>${dd}</b><span>giorn${dd===1?"o":"i"} al 2° appello<small>lunedì 11 gennaio, ore 11</small></span>`:dd===0?`<span class="cd-t">È oggi: in bocca al lupo!</span>`:`<span class="cd-t">Il 2° appello è passato</span>`}${sk>1?`<em>${sk} giorni di fila</em>`:""}</div>
-  <div class="row pl"><span class="muted small">Prepari:</span>${ORDER.map(s=>`<button class="chipb ${SUBJ[s].cls}" data-act="target" data-s="${s}" aria-pressed="${T.includes(s)}">${esc(sname(s))}</button>`).join("")}</div>
+  ${dd===0?`<p>Oggi niente domande nuove. Se ti tranquillizza, dai solo un'occhiata al formulario.</p><div><button class="btn" data-act="form" data-s="${T[0]}">Apri il formulario</button></div></section>`:dd<0?`<p class="muted">Le prove e le esercitazioni restano qui se vuoi continuare ad allenarti.</p></section>`:""}`;if(dd<=0)return h;
+  h+=`<div class="row pl"><span class="muted small">Prepari:</span>${ORDER.map(s=>`<button class="chipb ${SUBJ[s].cls}" data-act="target" data-s="${s}" aria-pressed="${T.includes(s)}">${esc(sname(s))}</button>`).join("")}</div>
   <div class="task-h"><h2>Il tuo piano di oggi</h2><span class="mono muted">${dn}/${L.length}</span></div><ol class="tasks">`;
   L.forEach(x=>{h+=`<li class="${x.ok?"done":""}"><span class="tick" aria-hidden="true">${x.ok?"✓":""}</span><div><b>${esc(x.t)}</b><p>${esc(x.d)}</p></div>${x.b&&!x.ok?`<button class="btn small primary" data-act="${x.a}" ${x.x}>${x.b}</button>`:""}</li>`;});
-  h+=`</ol>${dd===1?`<p class="note">Domani c'è la prova: oggi niente simulazioni, solo ripasso leggero e formulario.</p>`:""}</section>`;return h;}
+  h+=`</ol>${dd<=2?`<p class="note">Da qui alla prova niente simulazioni lunghe: consolida quello che sai già e dormi bene.</p>`:""}</section>`;return h;}
 
 /* sezione Simula */
 function simRow(a,s,t,d,x){x=x||{};return `<button class="sim-row ${x.main?"main":""}" data-act="${a}" data-s="${s}" ${x.off?"disabled":""}><span><b>${t}</b><small>${d}</small></span><i aria-hidden="true">›</i></button>`;}
 function simulaHTML(){const s=curS(),st=subjStats(s),ew=Math.min(31,everWrong(s).length),sc=lsGet("sf-scen-v1")||"B",pp=lsGet(PAPK);
   let h=`${subjSeg()}<section class="panel stack ${SUBJ[s].cls} simbox"><div><h2>${esc(SUBJ[s].name)}</h2><p class="muted small">21 a risposta multipla e 10 a completamento, 50 minuti. Esatta +1, errata −0,1, omessa 0. Si supera con 18.${st.at.length?` Finora ${st.at.length} prov${st.at.length===1?"a":"e"}, migliore ${fmt(st.best)}.`:""}</p></div>`;
   if(pp&&SUBJ[pp.s])h+=`<div class="confirm"><b>Hai una prova di ${esc(sname(pp.s))} su carta.</b><div class="row"><button class="btn primary small" data-act="paperFill">Inserisci le risposte</button><button class="btn ghost small" data-act="paperOpen">Rivedi o ristampa</button></div></div>`;
-  h+=`<div class="sims">${simRow("exam",s,"Simulazione d'esame","Un gradino sopra il primo appello, con domande che non hai ancora visto",{main:1})}
+  h+=`<div class="sims">${simRow("exam",s,"Simulazione d'esame","Un gradino sopra il primo appello. Prima le domande che non hai mai visto",{main:1})}
   ${simRow("examHard",s,"Simulazione difficile","Solo le domande più impegnative")}
   ${simRow("examStile",s,"Stile 1° appello","Lo stesso stile della prova di dicembre")}
   ${simRow("errSim",s,"Solo i miei errori",ew?`${ew} domande che hai sbagliato, a tempo`:"Si attiva dopo i primi errori",{off:!ew})}
@@ -79,7 +91,7 @@ function simulaHTML(){const s=curS(),st=subjStats(s),ew=Math.min(31,everWrong(s)
 
 /* sezione Allenati */
 function allenaHTML(){const s=curS(),due=dueList(s).length,ls=learnStats(s),er=errorPool(s).length,g=gapTopics(s)[0];
-  let h=`${subjSeg()}<section class="panel stack ${SUBJ[s].cls}"><div class="rv"><div><h2>Ripasso dilazionato</h2><p class="muted">${due?`<b>${due}</b> domand${due===1?"a":"e"} da rivedere oggi.`:ls.run?"Niente in scadenza oggi: torna domani.":"Le domande che sbagli torneranno qui dopo 1, 2, 4 e 7 giorni, finché non le sai."}</p>${ls.run+ls.done?`<p class="muted small">In ripasso ${ls.run} · imparate ${ls.done}</p>`:""}</div><button class="btn primary" data-act="review" data-s="${s}" ${due?"":"disabled"}>Ripassa${due?" "+Math.min(15,due):""}</button></div>
+  let h=`${subjSeg()}<section class="panel stack ${SUBJ[s].cls}"><div class="rv"><div><h2>Ripasso dilazionato</h2><p class="muted">${due?`<b>${due}</b> domand${due===1?"a":"e"} da rivedere oggi.`:ls.run?"Niente in scadenza oggi: torna domani.":"Le domande che sbagli tornano qui il giorno dopo. Se le sai, ricompaiono una volta dopo tre giorni e poi sono chiuse."}</p>${ls.run+ls.done?`<p class="muted small">In ripasso ${ls.run} · imparate ${ls.done}</p>`:""}</div><button class="btn primary" data-act="review" data-s="${s}" ${due?"":"disabled"}>Ripassa${due?" "+Math.min(15,due):""}</button></div>
   <div class="tools"><button data-act="flash" data-s="${s}"><b>Flashcard</b><small>20 carte dai completamenti</small></button><button data-act="form" data-s="${s}"><b>${s==="bio"?"Schemi e numeri":"Formulario"}</b><small>Tutto in una pagina</small></button><button data-act="errors" data-s="${s}" ${er?"":"disabled"}><b>Errori</b><small>${er?er+" ancora aperti":"nessuno, per ora"}</small></button><button data-act="${g?"practiceTopic":"practice"}" data-s="${s}" ${g?`data-tp="${g.t.id}"`:""}><b>${g?"Punto debole":"Su misura"}</b><small>${g?esc(g.t.n):"scegli tu gli argomenti"}</small></button></div></section>
   <section class="panel stack ${SUBJ[s].cls}"><div class="row" style="justify-content:space-between"><div><h2>Argomenti</h2><p class="muted small">Tocca un argomento: 15 domande con correzione immediata.</p></div><button class="btn small" data-act="practice" data-s="${s}">Scegline più di uno</button></div><div class="ulist">`;
   Object.keys(SUBJ[s].units).forEach(u=>{let n=0,sn=0,r=0,w=0;BY[s].forEach(q=>{if(String(q.u)!==u)return;const x=qstat(q.id);n++;if(x[0])sn++;r+=x[2];w+=x[1];});const p=pct(r,r+w),k=r+w<5?"":p<50?"bad":p<75?"mid":"ok";
@@ -90,7 +102,7 @@ function allenaHTML(){const s=curS(),due=dueList(s).length,ls=learnStats(s),er=e
 function chartHTML(s){const L=P.attempts.filter(a=>a.s===s&&a.mode==="exam"&&(!a.fix||a.paper)).slice(-20);if(L.length<2)return "";
   const W=380,H=150,x=i=>34+i*(W-50)/(L.length-1),y=v=>H-22-Math.max(0,v)/31*(H-36);
   return `<figure class="chart ${SUBJ[s].cls}"><figcaption><b>${esc(sname(s))}</b><small class="muted">ultime ${L.length} prove · ultimo ${fmt(L[L.length-1].score)} · migliore ${fmt(Math.max(...L.map(a=>a.score)))}</small></figcaption><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Andamento dei punteggi di ${esc(sname(s))}">${[0,18,31].map(v=>`<line x1="30" x2="${W-10}" y1="${y(v)}" y2="${y(v)}" class="${v===18?"thr":"gr"}"/><text x="24" y="${y(v)+4}">${v}</text>`).join("")}<polyline points="${L.map((a,i)=>x(i)+","+y(a.score)).join(" ")}"/>${L.map((a,i)=>`<circle cx="${x(i)}" cy="${y(a.score)}" r="5" class="${a.score>=18?"":"f"}"><title>${ago(a.date)}: ${fmt(a.score)}</title></circle>`).join("")}</svg></figure>`;}
-function attLabel(a){return a.mode==="errsim"?"Solo errori":a.mode==="exam"?(a.paper?"Prova su carta":a.fix?"Correzione prova 10/12":a.sc?"Scenario "+a.sc:a.uff?"Prova ufficiale 10/12":a.sa?"Stile 1° appello":a.day?"Tre prove di fila":a.hard?"Difficile":"Simulazione"):a.rv?"Ripasso":"Esercitazione";}
+function attLabel(a){return a.late?"Prova scaduta":a.mode==="errsim"?"Solo errori":a.mode==="exam"?(a.paper?"Prova su carta":a.fix?"Correzione prova 10/12":a.sc?"Scenario "+a.sc:a.uff?"Prova ufficiale 10/12":a.sa?"Stile 1° appello":a.day?"Tre prove di fila":a.hard?"Difficile":"Simulazione"):a.rv?"Ripasso":"Esercitazione";}
 function progHTML(){const tot=answeredTot("all"),ex=P.attempts.filter(a=>a.mode==="exam"&&(!a.fix||a.paper)),ch=ORDER.map(chartHTML).join("");let seen=0;Object.keys(P.qs).forEach(id=>{if(QI[id]&&P.qs[id][0])seen++;});
   let h=`<section class="kpis"><div><b>${ex.length}</b><span>simulazioni</span></div><div><b>${ex.filter(a=>a.score>=18).length}</b><span>superate</span></div><div><b>${seen}</b><span>domande viste</span></div><div><b>${tot.r+tot.w?pct(tot.r,tot.r+tot.w)+"%":"–"}</b><span>esatte</span></div></section>`;
   h+=forecastHTML();if(ch)h+=`<section class="panel stack"><h2>Andamento</h2>${ch}</section>`;
@@ -118,7 +130,7 @@ function flashHTML(){const v=view,s=v.s,n=v.L.length;let h=`<div class="wrap sta
   const q=QI[v.L[v.i]];
   return h+`<div class="fl-top"><div class="bar-track"><div class="bar-fill" style="width:${v.i/n*100}%"></div></div><span class="mono">${v.i+1}/${n}</span></div><section class="panel flash" ${v.rev?"":'data-act="flip"'}><p class="eyebrow">${esc(SUBJ[s].units[q.u])}</p><p class="qtext">${esc(q.q)}</p>${v.rev?`<div class="fl-a"><b>${esc(q.c[0])}</b><p>${esc(q.e)}</p></div>`:`<p class="muted">Rispondi a mente, poi gira la carta.</p>`}</section>
   <div class="fl-b">${v.rev?`<button class="btn bad" data-act="flNo">Da rivedere</button><button class="btn good" data-act="flOk">La sapevo</button>`:`<button class="btn primary" data-act="flip">Gira la carta</button>`}</div></div>`;}
-function flashGrade(ok){const v=view,id=v.L[v.i];recordAnswer(QI[id],ok);if(ok)v.ok++;else v.ko.push(id);v.i++;v.rev=false;if(v.i===1)markAct();save();render();window.scrollTo(0,0);}
+function flashGrade(ok){const v=view,id=v.L[v.i];recordAnswer(QI[id],ok);if(ok)v.ok++;else v.ko.push(id);v.i++;v.rev=false;save();if(v.i===v.L.length)markAct();render();window.scrollTo(0,0);}
 
 /* formulario */
 function formHTML(){const s=view.s;return `<div class="wrap stack ${SUBJ[s].cls}"><div class="row noprint" style="justify-content:space-between"><button class="btn ghost back" data-act="home">← Torna indietro</button><button class="btn small" data-act="print">Stampa</button></div><header class="page-head"><h1>${s==="bio"?"Schemi e numeri di Biologia":"Formulario di "+esc(sname(s))}</h1></header>${subjSeg().replace(/data-act="subj"/g,'data-act="form"').replace('class="subj-seg"','class="subj-seg noprint"')}
@@ -135,7 +147,7 @@ function paperHTML(){const p=lsGet(PAPK);if(!p)return `<div class="wrap"><button
 /* segnala un errore */
 function reportHTML(){const r=view.rep;if(!r)return "";const q=QI[r.id];
   return `<div class="overlay" data-act="repClose"><div class="dialog stack" role="dialog" aria-modal="true" aria-label="Segnala un errore">${r.done?`<h3>${r.done==="ok"?"Grazie, segnalazione inviata":"Invio non riuscito"}</h3><p class="muted">${r.done==="ok"?"La controlliamo e, se serve, correggiamo la domanda.":"Controlla la connessione e riprova tra poco."}</p><button class="btn primary" data-act="repClose">Chiudi</button>`:`<h3>Cosa non va in questa domanda?</h3><p class="muted small">${esc(q.q.slice(0,140))}${q.q.length>140?"…":""}</p><div class="row">${["Risposta sbagliata","Testo poco chiaro","Sinonimo non accettato","Altro"].map(k=>`<button class="chipb" data-act="repKind" data-k="${k}" aria-pressed="${r.k===k}">${k}</button>`).join("")}</div><textarea id="rep-n" maxlength="300" rows="3" placeholder="Spiega in breve (facoltativo). Non scrivere dati personali.">${esc(r.n||"")}</textarea><div class="row"><button class="btn primary" data-act="repSend" ${r.k&&!r.busy?"":"disabled"}>${r.busy?"Invio…":"Invia"}</button><button class="btn ghost" data-act="repClose">Annulla</button></div>`}</div></div>`;}
-function renderRep(){let el=document.getElementById("rep-root");if(!el){el=document.createElement("div");el.id="rep-root";document.body.appendChild(el);}el.innerHTML=reportHTML();}
+function renderRep(){let el=document.getElementById("rep-root");if(!el){el=document.createElement("div");el.id="rep-root";document.body.appendChild(el);}const had=!!el.innerHTML;el.innerHTML=view.ask?askHTML():reportHTML();if(el.innerHTML&&!had){const f=el.querySelector(".btn,.chipb");if(f)f.focus();}}
 function repNote(){const t=$("#rep-n");if(t&&view.rep)view.rep.n=t.value;}
 async function repSend(){repNote();const r=view.rep;r.busy=true;renderRep();let ok=false;try{const j=await api({act:"segnala",id:r.id,k:r.k,n:(r.n||"").trim()});ok=!!(j&&j.ok);}catch(e){}if(view.rep===r){r.busy=false;r.done=ok?"ok":"no";renderRep();}}
 function repBtn(id){return ONLINE?`<button class="linkish rep" data-act="rep" data-id="${esc(id)}">Segnala un errore</button>`:"";}
@@ -158,12 +170,28 @@ async function doShare(){const a=view.a;const b=await shareCard(a);if(!b)return;
 function applyUI(){const u=lsGet(UIK)||{};const r=document.documentElement;if(u.th)r.dataset.theme=u.th;else delete r.dataset.theme;r.classList.toggle("big",!!u.big);}
 function uiHTML(){const u=lsGet(UIK)||{};return `<div class="ui"><button data-act="theme">Tema: ${u.th==="dark"?"scuro":u.th==="light"?"chiaro":"automatico"}</button><button data-act="big" aria-pressed="${!!u.big}">Testo ${u.big?"normale":"più grande"}</button>${installEvt?`<button data-act="install">Installa l'app</button>`:""}</div>`;}
 let installEvt=null;window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installEvt=e;if(view.name==="home"&&!view.who)render();});
+/* esercitazioni: ogni risposta verificata si salva subito */
+function checkNow(ex){const it=ex.items[ex.cur];checkItem(it);it.checked=true;if(!it.rec){it.rec=true;recordAnswer(QI[it.id],it.ok);if(ex.mode==="review"){const r=rvDay();r.n++;lsSet("sf-rvd-v1",r);}save();}}
+/* prova a tempo scaduta mentre si era altrove */
+function isLate(dr){return !!dr.timed&&examLeft(dr)<=0;}
+function lateFix(dr){lsSet(DKEY,null);if(dr.opts&&dr.opts.day){delete dr.opts.day;lsSet(YKEY,null);}dr.mode="late";dr.pid=null;dr._t0=null;view={name:"exam",ex:dr};pushNav();submitExam();}
+const STARTS=["exam","examHard","examUff","examStile","examScen","examFix","errSim","paperFill","dayStart"];
+function askHTML(){const k=view.ask;return `<div class="overlay" data-act="repClose"><div class="dialog stack" role="alertdialog" aria-modal="true" aria-label="${esc(k.msg)}"><h3>${esc(k.msg)}</h3><p class="muted">${esc(k.d)}</p><div class="row">${k.go?`<button class="btn primary" data-act="resume">Riprendi quella</button><button class="btn" data-act="askYes">Inizia la nuova</button>`:`<button class="btn primary" data-act="repClose">Ho capito</button>`}</div></div></div>`;}
+/* focus: dopo ogni ridisegno torna sul controllo appena usato; nelle finestre resta dentro */
+function focusKey(){const e=document.activeElement;if(!e||!e.dataset||!e.dataset.act)return null;return {a:e.dataset.act,d:JSON.stringify(e.dataset)};}
+function focusBack(k){if(!k||document.activeElement!==document.body)return;const L=[...document.querySelectorAll(`#app [data-act="${k.a}"]`)].filter(e=>!e.disabled);const e=L.find(x=>JSON.stringify(x.dataset)===k.d)||(L.length===1?L[0]:k.a==="check"?document.querySelector("#app [data-act=next]"):null);if(e)e.focus({preventScroll:true});}
+function trapTab(e){const D=[...document.querySelectorAll(".overlay .dialog")].pop();if(!D)return false;const F=[...D.querySelectorAll("button,input,textarea,a[href]")].filter(x=>!x.disabled&&x.offsetParent);if(!F.length)return false;const i=F.indexOf(document.activeElement);if(i<0||(e.shiftKey&&i===0)||(!e.shiftKey&&i===F.length-1)){e.preventDefault();F[e.shiftKey?(i<=0?F.length-1:0):0].focus();}return true;}
 function actNew(a,d){const ex=view.ex;
+  if(STARTS.includes(a)){const dr=lsGet(DKEY);if(dr&&dr.items&&!isLate(dr)&&dr.items.some(i=>i.ans!=null)){view.ask={go:1,a,ds:Object.assign({},d),msg:`Hai una prova di ${sname(dr.s)} a metà`,d:"Se ne inizi un'altra, le risposte che hai dato si perdono."};renderRep();return true;}}
   switch(a){
+  case "askYes":{const k=view.ask;view.ask=null;renderRep();lsSet(DKEY,null);act(k.a,k.ds);return true;}
+  case "resume":view.ask=null;renderRep();return false;
+  case "lateFix":{const dr=lsGet(DKEY);if(dr)lateFix(dr);return true;}
+  case "try5":{const L=shuffle(BY[d.s].filter(q=>(q.sa||q.lv===2)&&!q.uf));const M=L.filter(q=>q.t==="mc").slice(0,4).concat(L.filter(q=>q.t==="fill").slice(0,1));startExam(d.s,M,"practice");return true;}
   case "tab":lsSet(TABK,d.t);if(view.name==="home"){view={name:"home"};render();window.scrollTo(0,0);}else go({name:"home"});return true;
   case "subj":lsSet(SUBK,d.s);render();return true;
   case "target":{let T=targets();T=T.includes(d.s)?T.filter(x=>x!==d.s):T.concat(d.s);if(T.length)lsSet(PLK,{subs:ORDER.filter(s=>T.includes(s))});render();return true;}
-  case "review":{const L=dueList(d.s).slice(0,15);if(L.length)startExam(d.s,L,"review");return true;}
+  case "review":{const r=rvDay(),k=Math.min(15,Math.max(1,(r.n<30?30:r.n+15)-r.n));const L=dueList(d.s).slice(0,k);if(L.length)startExam(d.s,L,"review");return true;}
   case "unitGo":{const L=pick(BY[d.s].filter(q=>String(q.u)===String(d.u)&&!q.uf),15).sort((x,y)=>x.t===y.t?0:(x.t==="mc"?-1:1));if(L.length)startExam(d.s,L,"practice");return true;}
   case "redoBad":{const L=view.ex.items.filter(i=>i.ok!==true).map(i=>QI[i.id]);if(L.length)startExam(view.ex.s,L,"errors");return true;}
   case "rev":openRev(d.id);return true;
@@ -172,7 +200,7 @@ function actNew(a,d){const ex=view.ex;
   case "flip":view.rev=true;render();return true;
   case "flOk":flashGrade(true);return true;
   case "flNo":flashGrade(false);return true;
-  case "form":go({name:"form",s:d.s});return true;
+  case "form":lsSet("sf-form-v1",today());go({name:"form",s:d.s});return true;
   case "print":window.print();return true;
   case "paper":newPaper(d.s);go({name:"paper"});return true;
   case "paperNew":newPaper(d.s);render();return true;
@@ -182,7 +210,7 @@ function actNew(a,d){const ex=view.ex;
   case "rep":view.rep={id:d.id};renderRep();return true;
   case "repKind":repNote();view.rep.k=d.k;renderRep();return true;
   case "repSend":repSend();return true;
-  case "repClose":view.rep=null;renderRep();return true;
+  case "repClose":view.rep=view.ask=null;renderRep();return true;
   case "share":doShare();return true;
   case "theme":{const u=lsGet(UIK)||{};u.th=u.th==="dark"?"light":u.th==="light"?"":"dark";lsSet(UIK,u);applyUI();render();return true;}
   case "big":{const u=lsGet(UIK)||{};u.big=!u.big;lsSet(UIK,u);applyUI();render();return true;}

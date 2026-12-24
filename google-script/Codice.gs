@@ -99,7 +99,7 @@ function doGet(e) {
 /* ---------- controlli sui dati in arrivo ---------- */
 function valido(d) {
   if (!d || !MATERIE[d.s]) return false;
-  if (!/^AF-[A-Z0-9]{4}$/.test(String(d.code))) return false;
+  if (!/^AF-[A-Z0-9]{4,6}$/.test(String(d.code))) return false;
   if (typeof d.name !== 'string' || !d.name.trim() || d.name.length > 40) return false;
   const sc = Number(d.score);
   if (isNaN(sc) || sc < -3.1 || sc > 31) return false;
@@ -259,16 +259,19 @@ function scriviDati(sh, riga, p) {
 
 // unisce i progressi di due dispositivi: prove senza doppioni, per ogni domanda le statistiche più complete
 function unisci(a, b) {
+  const rs = Math.max(Number(a.rs) || 0, Number(b.rs) || 0);   // ultimo azzeramento
   const out = { attempts: [], qs: {}, v: 1 };
+  if (rs) out.rs = rs;
   const visti = {};
-  (a.attempts || []).concat(b.attempts || []).forEach(x => { if (x && x.id && !visti[x.id]) { visti[x.id] = 1; out.attempts.push(x); } });
+  (a.attempts || []).concat(b.attempts || []).forEach(x => { if (x && x.id && !visti[x.id] && !(x.date <= rs)) { visti[x.id] = 1; out.attempts.push(x); } });
   out.attempts.sort((x, y) => x.date - y.date);
   out.attempts = out.attempts.slice(-300);
   out.pr = Object.assign({}, b.pr || {}, a.pr || {});
   const qa = a.qs || {}, qb = b.qs || {};
   Object.keys(qa).concat(Object.keys(qb)).forEach(k => {
     const x = qa[k] || [0, 0, 0, 0], y = qb[k] || [0, 0, 0, 0];
-    out.qs[k] = x[0] >= y[0] ? x : y;
+    const z = x[3] > y[3] || (x[3] === y[3] && x[0] >= y[0]) ? x : y;   // vale la risposta più recente
+    if (z[3] > rs) out.qs[k] = z;
   });
   return out;
 }
@@ -295,7 +298,7 @@ function foglioPG() {
 }
 
 function pregrad(d) {
-  if (!/^AF-[A-Z0-9]{4}$/.test(String(d.code))) return { err: 'dati' };
+  if (!/^AF-[A-Z0-9]{4,6}$/.test(String(d.code))) return { err: 'dati' };
   const nome = String(d.name || '').trim().replace(/\s+/g, ' ');
   if (nome.length < 3 || nome.length > 60) return { err: 'dati' };
   const v = d.v || {};
@@ -310,15 +313,19 @@ function pregrad(d) {
   if (Number(d.n) !== n) return { err: 'dati' };
   const punti = n ? Math.round((n * 100 + somma) * 10) / 10 : 0;
 
+  const chiave = /^[a-f0-9]{24}$/.test(String(d.k)) ? 'k' + d.k : '';
   const sh = foglioPG();
   const riga = [new Date(), d.code, pulisci(nome), n, voti.chem, voti.fis, voti.bio, punti, PG_FASCIA[n]];
   const f = sh.getRange('B:B').createTextFinder(String(d.code)).matchEntireCell(true).findNext();
   if (f && f.getRow() > 1) {
     const r = f.getRow();
-    const invii = Number(sh.getRange(r, 10).getValue()) || 1;
-    sh.getRange(r, 1, 1, 10).setValues([riga.concat([invii + 1])]);
+    const old = sh.getRange(r, 1, 1, 11).getValues()[0];
+    const semplice = t => String(t).replace(/^'/, '').trim().toLowerCase();
+    // il codice è pubblico: aggiorna la riga solo chi l'ha creata (stessa chiave, o stesso nome per le righe senza chiave)
+    if (old[10] ? String(old[10]) !== chiave : semplice(old[2]) !== semplice(nome)) return { err: 'codice' };
+    sh.getRange(r, 1, 1, 11).setValues([riga.concat([(Number(old[9]) || 1) + 1, chiave])]);
   } else {
-    sh.appendRow(riga.concat([1]));
+    sh.appendRow(riga.concat([1, chiave]));
   }
   return { ok: 1, pts: punti, n: n };
 }
