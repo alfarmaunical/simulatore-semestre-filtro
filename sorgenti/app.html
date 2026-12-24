@@ -11,6 +11,7 @@
 const BANK=[];
 /*__BANK__*/
 /*__TOPICS__*/
+/*__FORMULE__*/
 </script>
 <script>
 (function(){
@@ -85,7 +86,7 @@ function renderWho(){let el=document.getElementById("who-root");if(!el){el=docum
   const i=$("#who-n");if(i){if(keep.n)i.value=keep.n;i.focus();}const c=$("#who-ok");if(c&&keep.ok)c.checked=true;if(!view.who&&view.name==="home")render();}
 
 /* ------------------------------------------------------------------ GRADUATORIA */
-function board(s){const g={};P.attempts.forEach(a=>{if(a.s!==s||a.mode!=="exam"||!a.pid||(a.min||EXAM.minutes)>EXAM.minutes)return;const r=g[a.pid]=g[a.pid]||{code:a.pid,best:-99,sum:0,n:0,pass:0,last:0};r.best=Math.max(r.best,a.score);r.sum+=a.score;r.n++;if(a.score>=EXAM.pass)r.pass++;r.last=Math.max(r.last,a.date);});
+function board(s){const g={};P.attempts.forEach(a=>{if(a.s!==s||a.mode!=="exam"||a.uff||!a.pid||(a.min||EXAM.minutes)>EXAM.minutes)return;const r=g[a.pid]=g[a.pid]||{code:a.pid,best:-99,sum:0,n:0,pass:0,last:0};r.best=Math.max(r.best,a.score);r.sum+=a.score;r.n++;if(a.score>=EXAM.pass)r.pass++;r.last=Math.max(r.last,a.date);});
   return Object.values(g).sort((x,y)=>y.best-x.best||y.sum/y.n-x.sum/x.n||x.last-y.last);}
 /* ------------------------------------------------------------------ INVIO DEI RISULTATI ALL'ASSOCIAZIONE */
 const QKEY="sf-sim-queue-v1";
@@ -251,7 +252,7 @@ function scoreOf(c,w){return c*EXAM.right+w*EXAM.wrong;}
 function verdict(score){if(score>=EXAM.max)return "30 e lode";if(score>=EXAM.pass)return "Superato";return "Non superato";}
 function ago(ts){const d=new Date(ts);return d.toLocaleDateString("it-IT",{day:"2-digit",month:"short"})+" "+d.toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"});}
 function qstat(id){return P.qs[id]||[0,0,0,0];} // [seen, wrong, right, lastTs]
-function recordAnswer(q,ok){const s=qstat(q.id).slice();s[0]++;if(ok===true)s[2]++;else if(ok===false)s[1]++;s[3]=Date.now();P.qs[q.id]=s;}
+function recordAnswer(q,ok){const s=qstat(q.id).slice();let b=boxOf(s);if(ok===true){if(b!=null&&isDue(s))b++;}else b=0;s[0]++;if(ok===true)s[2]++;else if(ok===false)s[1]++;s[3]=Date.now();if(b!=null)s[4]=b;P.qs[q.id]=s;}
 function errorPool(s){return BY[s].filter(q=>{const st=qstat(q.id);return st[1]>0&&st[1]>=st[2];});}
 // simulazione con i soli errori: tutte le domande sbagliate almeno una volta, prima quelle sbagliate più spesso
 function everWrong(s){return BY[s].filter(q=>qstat(q.id)[1]>0);}
@@ -339,72 +340,24 @@ let view={name:"home"};let tick=null;
 function go(v){view=v;clearInterval(tick);render();window.scrollTo(0,0);}
 
 /* ------------------------------------------------------------------ HOME */
-function subjStats(s){const at=P.attempts.filter(a=>a.s===s&&a.mode==="exam"&&!a.fix);const best=at.length?Math.max(...at.map(a=>a.score)):null;const last=at.length?at[at.length-1].score:null;const passed=at.filter(a=>a.score>=EXAM.pass).length;return{at,best,last,passed};}
+function subjStats(s){const at=P.attempts.filter(a=>a.s===s&&a.mode==="exam"&&!a.uff&&(!a.fix||a.paper));const best=at.length?Math.max(...at.map(a=>a.score)):null;const last=at.length?at[at.length-1].score:null;const passed=at.filter(a=>a.score>=EXAM.pass).length;return{at,best,last,passed};}
+const LOGO="data:image/png;base64,/*__LOGO__*/";
 function homeHTML(){
-  const draft=lsGet(DKEY);
-  let h=`<header class="hero"><div class="hero-in">
-    <div>
-      <p class="eyebrow">Medicina, Odontoiatria e Veterinaria · a.a. 2026/2027</p>
-      <h1>Simulatore <em>Semestre Filtro</em></h1>
-      <p class="lead">Prove nel formato ufficiale di Chimica, Fisica e Biologia, con oltre 2800 domande scritte sui syllabus del DM 418.</p>
-    </div>
-    <img class="hero-logo" src="data:image/png;base64,/*__LOGO__*/" alt="alfarma UNICAL">
-    <div class="format" role="list">
-      <div role="listitem"><b>31</b><span>domande</span></div>
-      <div role="listitem"><b>21 + 10</b><span>multipla + completamento</span></div>
-      <div role="listitem"><b>50 min</b><span>per prova</span></div>
-      <div role="listitem"><b>+1 · −0,1 · 0</b><span>esatta · errata · omessa</span></div>
-      <div role="listitem"><b>≥ 18</b><span>per superare</span></div>
-    </div>
-    <p class="by">A cura dell'associazione studentesca <b>ALFARMA</b> · <a href="https://www.instagram.com/alfarmaunical/" target="_blank" rel="noopener">@alfarmaunical</a></p>
-    <p class="sync" id="sync">${syncHTML()}</p>
-  </div></header>
-  <div class="wrap stack">`;
-  h+=acctHTML()+loginCardHTML();
+  const draft=lsGet(DKEY),t=curTab();
+  let h=`<header class="hero ${t==="oggi"?"":"slim"}"><div class="hero-in"><div><h1>Simulatore <em>Semestre Filtro</em></h1>${t==="oggi"?`<p class="lead">Oltre 2800 domande di Chimica, Fisica e Biologia nel formato ufficiale, a cura dell'associazione studentesca ALFARMA.</p>`:""}</div>
+    <img class="hero-logo" src="${LOGO}" alt="alfarma UNICAL">${t==="oggi"?`<p class="sync" id="sync">${syncHTML()}</p>`:""}</div></header>${navHTML()}
+  <div class="wrap stack home">`;
+  h+=acctHTML();
   if(draft&&draft.items){h+=`<div class="confirm"><b>Hai una simulazione di ${esc(sname(draft.s))} lasciata a metà.</b><div class="row"><button class="btn primary" data-act="resume">Riprendi</button><button class="btn ghost" data-act="discard">Scarta</button></div></div>`;}
   const dy=lsGet(YKEY);if(!(draft&&draft.items)&&dy&&dy.subs&&dy.idx<dy.subs.length){h+=`<div class="confirm"><b>Hai una simulazione stile esame in corso: manca ${dy.subs.length-dy.idx===1?"l'ultima prova":"ancora "+(dy.subs.length-dy.idx)+" prove"} (prossima: ${esc(sname(dy.subs[dy.idx]))}).</b><div class="row"><button class="btn primary" data-act="dayResume">Riprendi</button><button class="btn ghost" data-act="dayDiscard">Scarta</button></div></div>`;}
-  h+=pgCardHTML();
-  h+=app2HTML();
-  h+=dayCardHTML();
-  h+=`<section class="subjects">`;
-  ORDER.forEach(s=>{const st=subjStats(s);const errs=errorPool(s).length;const ew=Math.min(EXAM.mc+EXAM.fill,everWrong(s).length);const mcN=BY[s].filter(q=>q.t==="mc").length,fN=BY[s].length-mcN;
-    const sp=st.at.slice(-16).map(a=>`<i class="${a.score>=EXAM.pass?"":"fail"}" style="height:${Math.max(6,Math.min(100,Math.max(0,a.score)/EXAM.max*100))}%" title="${fmt(a.score)}/31${a.hard?" (difficile)":""}"></i>`).join("");
-    h+=`<article class="subj ${SUBJ[s].cls}">
-      <div class="subj-side">${ICON[s]}<div><b>${BY[s].length}</b><br><small>domande</small></div></div>
-      <div class="subj-main">
-      <div class="subj-head"><div><h2>${esc(SUBJ[s].name)}</h2><p class="note">${mcN} a risposta multipla · ${fN} a completamento</p></div>
-      ${st.at.length?`<div class="spark" aria-label="Ultimi punteggi rispetto alla soglia di 18">${sp}<div class="thr" style="bottom:${EXAM.pass/EXAM.max*100}%"><span>18</span></div></div>`:""}</div>
-      <div class="subj-stats">
-        <div class="stat"><b>${st.at.length}</b><span>simulazioni</span></div>
-        <div class="stat"><b>${st.last==null?"—":fmt(st.last)}</b><span>ultimo punteggio</span></div>
-        <div class="stat"><b>${st.best==null?"—":fmt(st.best)}</b><span>migliore</span></div>
-        <div class="stat"><b>${st.at.length?st.passed+"/"+st.at.length:"—"}</b><span>superate</span></div>
-      </div>
-      <div class="subj-actions">
-        <button class="btn primary" data-act="exam" data-s="${s}">Simulazione d'esame</button>
-        <button class="btn" data-act="examHard" data-s="${s}">Simulazione difficile</button>
-        <button class="btn" data-act="practice" data-s="${s}">Esercitazione per argomento</button>
-        <button class="btn" data-act="errors" data-s="${s}" ${errs?"":"disabled"}>Ripasso errori${errs?` (${errs})`:""}</button>
-        <button class="btn" data-act="errSim" data-s="${s}" ${ew?"":"disabled"} title="Una prova a tempo, con le regole d'esame, fatta solo di domande che hai sbagliato">Simulazione solo errori${ew?` (${ew})`:""}</button>
-      </div></div></article>`;});
-  h+=`</section>`;
-  h+=boardHTML();
-  h+=gapsSummaryHTML();
-  const hist=P.attempts.slice().reverse().slice(0,15);
-  h+=`<section class="panel stack"><div class="row" style="justify-content:space-between"><h2>Storico</h2>${P.attempts.length?`<button class="btn ghost small" data-act="askreset">Azzera progressi</button>`:""}</div>`;
-  if(view.confirmReset){h+=`<div class="confirm"><b>Cancellare tutto lo storico e le statistiche delle domande?</b><div class="row"><button class="btn danger" data-act="reset">Sì, azzera</button><button class="btn ghost" data-act="noreset">Annulla</button></div></div>`;}
-  if(!hist.length){h+=`<p class="muted">Qui compariranno le tue simulazioni ed esercitazioni, con punteggio e data. Inizia da una delle tre materie.</p>`;}
-  else{h+=`<div class="tbl-wrap"><table class="hist"><thead><tr><th>Data</th><th>Materia</th><th>Tipo</th><th>Punteggio</th><th>Esito</th><th>E / S / O</th></tr></thead><tbody>`;
-    hist.forEach(a=>{const isExam=a.mode==="exam";h+=`<tr><td class="mono">${ago(a.date)}</td><td><span class="tag ${SUBJ[a.s].cls}">${esc(sname(a.s))}</span></td><td>${a.mode==="errsim"?"Simulazione solo errori":isExam?(a.fix?"Correzione prova 10/12":a.sc?"Scenario "+a.sc:a.uff?"Prova ufficiale 10/12":a.sa?"Stile 1° appello":a.day?"Stile esame":a.hard?"Simulazione difficile":"Simulazione"):"Esercitazione"}${a.min?` <small class="muted">· ${a.min} min</small>`:""}</td><td class="mono">${fmt(a.score)}${isExam?"/31":"/"+a.n}</td><td>${isExam?`<span class="pill ${a.score>=EXAM.pass?"ok":"bad"}">${verdict(a.score)}</span>`:`<span class="pill neutral">${Math.round(a.correct/a.n*100)}% esatte</span>`}</td><td class="mono">${a.correct} / ${a.wrong} / ${a.omitted}</td></tr>`;});
-    h+=`</tbody></table></div>`;}
-  h+=`</section>
-  <footer><div class="foot-card"><div class="foot-brand"><img src="data:image/png;base64,/*__LOGO__*/" alt="">Associazione studentesca ALFARMA</div>
+  if(t==="oggi")h+=todayHTML()+loginCardHTML()+forecastHTML()+pgCardHTML()+`<section class="panel rv"><div><h2>Cosa cambia con il 2° appello</h2><p class="muted">Regole, date e strategie in una mini guida.</p></div><a class="btn" href="guida-secondo-appello.pdf" target="_blank" rel="noopener">Apri la guida</a></section>`;
+  else if(t==="simula")h+=simulaHTML();else if(t==="allena")h+=allenaHTML();else h+=progHTML();
+  h+=`<footer><div class="foot-card"><div class="foot-brand"><img src="${LOGO}" alt="">Associazione studentesca ALFARMA</div>
   <p>Simulatore realizzato a cura dell'associazione studentesca ALFARMA per chi affronta il semestre filtro.</p>
   <p><b>Instagram:</b> <a href="https://www.instagram.com/alfarmaunical/" target="_blank" rel="noopener">@alfarmaunical</a></p>
   <p><b>Dove trovarci:</b> al Polifunzionale dell'UNICAL, di fronte al Poli Bistrot. <a class="maplink" href="https://www.google.com/maps/search/?api=1&amp;query=Alfarma%20-%20Associazione%20Studentesca&amp;query_place_id=ChIJv1rvz5WZPxMR6It4faIMo28" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>Apri in Google Maps</a></p>
   ${ONLINE?`<p><button class="linkish" data-act="privacy">Informativa privacy</button></p>`:""}
-  <p><b>Contatti:</b> Ettore <a href="tel:+393249855554">324 985 5554</a> · Letizia <a href="tel:+393349868686">334 986 8686</a></p></div><p>Le domande sono originali, scritte sui syllabus ministeriali e tarate sugli appelli 2025/26 e sugli eserciziari più usati: non sono domande ufficiali né copiate dai libri. Affianca sempre le simulazioni del Ministero e degli atenei.</p><p>Formato e punteggi secondo il decreto per l'a.a. 2026/27 (21 multipla + 10 completamento, 50 minuti, −0,1 per risposta errata).</p></footer>
-  </div>`;
+  <p><b>Contatti:</b> Ettore <a href="tel:+393249855554">324 985 5554</a> · Letizia <a href="tel:+393349868686">334 986 8686</a></p></div><p>Le domande sono originali, scritte sui syllabus ministeriali e tarate sugli appelli 2025/26 e sugli eserciziari più usati: non sono domande ufficiali né copiate dai libri. Affianca sempre le simulazioni del Ministero e degli atenei.</p>${uiHTML()}<p>Formato e punteggi secondo il decreto per l'a.a. 2026/27 (21 multipla + 10 completamento, 50 minuti, −0,1 per risposta errata).</p></footer></div>`;
   return h;}
 
 /* ------------------------------------------------------------------ PRE-GRADUATORIA */
@@ -447,23 +400,10 @@ async function pgSend(){const f=pgRead(),r0=lsGet(PGKEY);const n=f.n!=null?f.n:(
   try{const j=await api({act:"pregrad",code:ME,name,n,v});if(j&&j.ok){rec.sent=true;}else{rec.sent=false;f.err=j&&j.err==="dati"?"Dati non validi, controlla i voti.":"Invio non riuscito, riprova tra poco.";}}
   catch(e){rec.sent=false;f.err="Invio non riuscito: controlla la connessione e riprova.";}
   lsSet(PGKEY,rec);f.busy=false;render();}
-function app2HTML(){const dd=daysTo(APP2);
-  let h=`<section class="panel stack app2"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><p class="eyebrow">Verso il 2° appello · lunedì 11 gennaio 2027, ore 11</p><h2>${dd?`Mancano ${dd} giorni`:"Il secondo appello è oggi"}</h2>
-  <p class="muted">Rifai la prova ufficiale del 10 dicembre, inserisci le risposte che hai dato per conoscere il tuo punteggio, oppure allenati con 31 domande scritte sullo stesso stile, diverse a ogni prova. La <b>Simulazione difficile</b> di ogni materia serve per lo scenario di un secondo appello più impegnativo.</p></div>
-  <a class="btn" href="guida-secondo-appello.pdf" target="_blank" rel="noopener">📘 Guida: cosa fare ora</a></div><div class="app2-grid">`;
-  ORDER.forEach(s=>{h+=`<div class="app2-col ${SUBJ[s].cls}"><b>${esc(sname(s))}</b>
-    <button class="btn primary small" data-act="examUff" data-s="${s}" title="Testo ufficiale, ordine e opzioni originali, 50 minuti">Prova ufficiale 10/12</button>
-    <button class="btn small" data-act="examFix" data-s="${s}" title="Senza tempo: segna le risposte che hai dato all'esame e scopri il punteggio">Correggi la tua prova</button>
-    <button class="btn small" data-act="examStile" data-s="${s}" title="31 domande calibrate sul primo appello, diverse a ogni prova">Stile 1° appello</button></div>`;});
-  const sc=lsGet("sf-scen-v1")||"B";
-  h+=`</div><div class="scen"><p class="eyebrow" style="margin:0">Simula uno scenario del 2° appello</p><div class="scen-tabs" role="radiogroup">${Object.keys(SCEN).map(k=>`<button class="scen-b ${k===sc?"on":""}" role="radio" aria-checked="${k===sc}" data-act="scenSel" data-sc="${k}"><b>${k} · ${esc(SCEN[k].t)}</b><span>${esc(SCEN[k].d)}</span></button>`).join("")}</div>
-  <div class="row">${ORDER.map(s=>`<button class="btn primary small" data-act="examScen" data-s="${s}">Simula ${esc(sname(s))} · scenario ${sc}</button>`).join("")}</div>
-  <p class="note" style="margin:0">Le domande sono scelte da tutta la banca con la stessa distribuzione di difficoltà della prova del 10 dicembre (scenario A) o spostata verso domande più facili o più impegnative. La «Simulazione» standard di ogni materia ora è un gradino più impegnativa dello scenario A. Le domande che hai già visto tornano solo quando quelle nuove sono finite.</p></div>`;
-  return h+`<p class="note">Simulazioni con link da condividere, <b>livello 1° appello</b>: <a href="simulazioni/serie4/chimica/" target="_blank" rel="noopener">Chimica</a> · <a href="simulazioni/serie4/fisica/" target="_blank" rel="noopener">Fisica</a> · <a href="simulazioni/serie4/biologia/" target="_blank" rel="noopener">Biologia</a>.</p><p class="note">Nuove simulazioni con link da condividere, <b>livello 1° appello</b>: <a href="simulazioni/serie7/chimica/" target="_blank" rel="noopener">Chimica</a> · <a href="simulazioni/serie7/fisica/" target="_blank" rel="noopener">Fisica</a> · <a href="simulazioni/serie7/biologia/" target="_blank" rel="noopener">Biologia</a>.</p><p class="note">Simulazioni con link da condividere, <b>livello massimo</b>: <a href="simulazioni/serie6/chimica/" target="_blank" rel="noopener">Chimica</a> · <a href="simulazioni/serie6/fisica/" target="_blank" rel="noopener">Fisica</a> · <a href="simulazioni/serie6/biologia/" target="_blank" rel="noopener">Biologia</a>.</p><p class="note">Simulazioni con link da condividere, <b>livello alto</b>: <a href="simulazioni/serie5/chimica/" target="_blank" rel="noopener">Chimica</a> · <a href="simulazioni/serie5/fisica/" target="_blank" rel="noopener">Fisica</a> · <a href="simulazioni/serie5/biologia/" target="_blank" rel="noopener">Biologia</a>.</p><p class="note">Per lo scenario più impegnativo ci sono anche le <b>simulazioni avanzate</b>: <a href="simulazioni/serie3/chimica/" target="_blank" rel="noopener">Chimica</a> · <a href="simulazioni/serie3/fisica/" target="_blank" rel="noopener">Fisica</a> · <a href="simulazioni/serie3/biologia/" target="_blank" rel="noopener">Biologia</a>.</p><p class="note">Le soluzioni della prova ufficiale sono a cura di ALFARMA e non costituiscono la correzione ufficiale: fanno fede gli esiti pubblicati dal Ministero (23 dicembre).</p></section>`;}
-
+/*__NUOVO__*/
 /* ------------------------------------------------------------------ EXAM */
 function startExam(s,items,mode,opts){
-  opts=opts||{};const ex={pid:mode==="exam"&&!opts.errs&&!opts.fix?ME:null,s,mode,items:items.map(q=>({id:q.id,ord:q.t==="mc"?(opts.uff&&q.oo?q.oo.slice():optOrder(q)):null,ans:null,flag:false})),cur:0,start:Date.now(),timed:mode==="exam"&&!opts.fix,limit:(opts.minutes||EXAM.minutes)*60*1000,submitted:false,confirm:false,opts};
+  opts=opts||{};const ex={pid:mode==="exam"&&!opts.errs&&!opts.fix?ME:null,s,mode,items:items.map((q,i)=>({id:q.id,ord:q.t==="mc"?(opts.raw?opts.raw[i]:opts.uff&&q.oo?q.oo.slice():optOrder(q)):null,ans:null,flag:false})),cur:0,start:Date.now(),timed:mode==="exam"&&!opts.fix,limit:(opts.minutes||EXAM.minutes)*60*1000,submitted:false,confirm:false,opts,_t0:Date.now()};delete opts.raw;
   if(mode==="exam"){lsSet(DKEY,ex);if(!opts.errs&&!opts.fix&&!opts.uff)addRecents(s,ex.items.map(x=>x.id));}
   go({name:"exam",ex});}
 function examLeft(ex){return ex.limit-(Date.now()-ex.start);}
@@ -472,7 +412,7 @@ function examHTML(){
   const ex=view.ex;const it=ex.items[ex.cur];const q=QI[it.id];const n=ex.items.length;const answered=ex.items.filter(x=>x.ans!=null&&x.ans!=="").length;
   const isPractice=ex.mode!=="exam";const revealed=isPractice&&it.checked;
   let h=`<div class="topbar ${SUBJ[ex.s].cls}"><div class="topbar-in">
-    <div class="row"><span class="tag">${esc(sname(ex.s))}</span><span class="progress-txt">${isPractice?(ex.mode==="errors"?"Ripasso errori":"Esercitazione"):(ex.opts.errs?"Simulazione solo errori":ex.opts.day?`Prova ${ex.opts.day.idx+1} di ${ex.opts.day.subs.length}`:ex.opts.hard?"Simulazione difficile":"Simulazione")} · ${answered}/${n} risposte</span></div>
+    <div class="row"><span class="tag">${esc(sname(ex.s))}</span><span class="progress-txt">${isPractice?(ex.mode==="errors"?"Ripasso errori":ex.mode==="review"?"Ripasso":"Esercitazione"):(ex.opts.errs?"Simulazione solo errori":ex.opts.day?`Prova ${ex.opts.day.idx+1} di ${ex.opts.day.subs.length}`:ex.opts.paper?"Prova su carta":ex.opts.hard?"Simulazione difficile":"Simulazione")} · ${answered}/${n} risposte</span></div>
     <div class="row">${ex.timed?`<span class="timer" id="timer" aria-live="off">${fmtTime(examLeft(ex))}</span>`:""}
     <button class="btn ${isPractice?"":"primary"} small" data-act="askSubmit">${isPractice?"Termina":"Consegna"}</button></div></div></div>
   <div class="wrap stack ${SUBJ[ex.s].cls}">`;
@@ -481,13 +421,13 @@ function examHTML(){
     <p class="qtext"><span class="num">${ex.cur+1}.</span>${esc(q.q)}</p>`;
   if(isPractice&&q.h&&!revealed)h+=it.hint?`<div class="hint" role="note"><b>Indizio</b> ${esc(q.h)}</div>`:`<div><button class="btn ghost small hint-btn" data-act="hint">💡 Mostra indizio / formula</button></div>`;
   if(q.t==="mc"){h+=`<div class="opts" role="radiogroup">`;it.ord.forEach((oi,k)=>{let cls="";if(revealed){if(oi===0)cls="correct";else if(it.ans===oi)cls="wrong";}else if(it.ans===oi)cls="sel";
-      h+=`<button class="opt ${cls}" role="radio" aria-checked="${it.ans===oi}" data-act="choose" data-o="${oi}" ${revealed?"disabled":""}><span class="let">${LET[k]}</span><span>${esc(q.o[oi])}</span></button>`;});h+=`</div>`;
+      const kx=(it.k||[]).includes(oi);h+=`<div class="optw ${kx&&!revealed?"cut":""}"><button class="opt ${cls}" role="radio" aria-checked="${it.ans===oi}" data-act="choose" data-o="${oi}" ${revealed?"disabled":""}><span class="let">${LET[k]}</span><span>${esc(q.o[oi])}</span></button>${revealed?"":`<button class="cutb" data-act="strike" data-o="${oi}" aria-pressed="${kx}" aria-label="${kx?"Ripristina":"Escludi"} la risposta ${LET[k]}">${kx?"↺":"✕"}</button>`}</div>`;});h+=`</div>`;
     if(!isPractice&&it.ans!=null)h+=`<div><button class="btn ghost small" data-act="clear">Togli la risposta</button></div>`;}
   else{let cls="";if(revealed)cls=it.ok?"ok":"bad";
     h+=`<div class="fill"><input id="fill-${esc(it.id)}" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Scrivi la parola o il numero mancante" value="${esc(it.ans||"")}" class="${cls}" ${revealed?"disabled":""} aria-label="Risposta"></div>
     <p class="note">Scrivi una sola parola o un numero, senza unità di misura se è già indicata nel testo. Per i decimali puoi usare la virgola. Sono accettati sinonimi, singolare e plurale e piccoli errori di battitura.</p>`;}
   if(revealed){let head;if(q.t==="mc")head=it.ans==null?"Nessuna risposta.":(it.ans===0?"Esatto.":"Sbagliato.");else head=it.ok===null?"Nessuna risposta.":(it.ok?(it.how==="typo"?"Esatto, ma attenzione all'ortografia.":"Esatto."):"Sbagliato.");
-    h+=`<div class="explain"><b>${head}</b> ${q.t==="fill"?`${it.how==="typo"?"Si scrive":"Risposta attesa:"} <b>${esc(q.c[0])}</b>${q.c.length>1&&it.how!=="typo"?` (accettati anche: ${q.c.slice(1,4).map(esc).join(", ")})`:""}. `:""}${esc(q.e)}${exclHTML(q)}</div>`;}
+    h+=`<div class="explain"><b>${head}</b> ${q.t==="fill"?`${it.how==="typo"?"Si scrive":"Risposta attesa:"} <b>${esc(q.c[0])}</b>${q.c.length>1&&it.how!=="typo"?` (accettati anche: ${q.c.slice(1,4).map(esc).join(", ")})`:""}. `:""}${esc(q.e)}${exclHTML(q)}<div>${repBtn(q.id)}</div></div>`;}
   h+=`<div class="qfoot"><button class="btn" data-act="prev" ${ex.cur===0?"disabled":""}>← Precedente</button>`;
   if(isPractice&&!revealed)h+=`<button class="btn primary" data-act="check">Verifica</button>`;
   h+=`<button class="btn ${isPractice&&revealed?"primary":""}" data-act="next">${ex.cur===n-1?(isPractice?"Riepilogo":"Fine"):"Successiva →"}</button></div></article>`;
@@ -503,17 +443,17 @@ function persistDraft(){if(view.name==="exam"&&view.ex.mode==="exam"&&!view.ex.s
 function readFill(){const ex=view.ex;const it=ex.items[ex.cur];const q=QI[it.id];if(q.t!=="fill")return;const el=document.getElementById("fill-"+it.id);if(el&&!el.disabled){const v=el.value.trim();it.ans=v===""?null:v;}}
 function checkItem(it){const q=QI[it.id];if(q.t==="mc")it.ok=it.ans==null?null:it.ans===0;else{const r=fillMatch(q,it.ans);it.ok=r.ok;it.how=r.how||null;}}
 function submitExam(){
-  const ex=view.ex;readFill();ex.submitted=true;clearInterval(tick);
+  const ex=view.ex;readFill();tickQ();ex.submitted=true;clearInterval(tick);
   ex.items.forEach(it=>{checkItem(it);});
   const isPractice=ex.mode!=="exam";
   const counted=isPractice?ex.items.filter(it=>it.checked||it.ok!==null):ex.items;
   counted.forEach(it=>recordAnswer(QI[it.id],it.ok));
   const c=counted.filter(i=>i.ok===true).length,w=counted.filter(i=>i.ok===false).length,o=ex.items.length-c-w;
   const units={};ex.items.forEach(it=>{const u=QI[it.id].u;units[u]=units[u]||[0,0];units[u][1]++;if(it.ok===true)units[u][0]++;});
-  const O=ex.opts||{};const a={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),pid:ex.mode==="exam"&&!O.errs&&!O.fix?(ex.pid||null):null,s:ex.s,mode:ex.mode==="exam"?(O.errs?"errsim":"exam"):"practice",hard:!!O.hard,uff:!!O.uff,sa:!!O.sa,fix:!!O.fix,sc:O.sc||null,date:Date.now(),score:Math.round(scoreOf(c,w)*100)/100,correct:c,wrong:w,omitted:o,n:ex.items.length,dur:Date.now()-ex.start,units};
+  const O=ex.opts||{};const a={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),pid:ex.mode==="exam"&&!O.errs&&!O.fix?(ex.pid||null):null,s:ex.s,mode:ex.mode==="exam"?(O.errs?"errsim":"exam"):"practice",hard:!!O.hard,uff:!!O.uff,sa:!!O.sa,fix:!!O.fix,paper:!!O.paper,rv:ex.mode==="review",sc:O.sc||null,date:Date.now(),score:Math.round(scoreOf(c,w)*100)/100,correct:c,wrong:w,omitted:o,n:ex.items.length,dur:Date.now()-ex.start,units};
   if(ex.mode==="exam"&&!O.fix&&Math.round(ex.limit/60000)!==EXAM.minutes)a.min=Math.round(ex.limit/60000);if(O.day)a.day=O.day.id;
   if(isPractice&&c+w===0){lsSet(DKEY,null);go({name:"home"});return;}
-  P.attempts.push(a);P.attempts=P.attempts.slice(-300);save();if(a.mode==="exam"&&(a.min||EXAM.minutes)<=EXAM.minutes)enqueue(a,ex);if(ex.mode==="exam")lsSet(DKEY,null);
+  P.attempts.push(a);P.attempts=P.attempts.slice(-300);saveRev(a,ex);save();if(O.paper)lsSet(PAPK,null);if(a.mode==="exam"&&!a.uff&&(a.min||EXAM.minutes)<=EXAM.minutes)enqueue(a,ex);if(ex.mode==="exam")lsSet(DKEY,null);
   if(O.day){const d=O.day;DAYRES[a.id]={ex,a};d.done=(d.done||[]).concat(a.id);d.idx++;
     if(d.idx<d.subs.length){d.until=Date.now()+d.pause*60000;lsSet(YKEY,d);go({name:"pause",day:d});}
     else{lsSet(YKEY,null);go({name:"daySum",day:d});}
@@ -525,12 +465,13 @@ function ringHTML(score,max,isExam){const R=64,C=2*Math.PI*R;const f=Math.max(0,
   return `<div class="ring"><svg viewBox="0 0 150 150"><circle class="track" cx="75" cy="75" r="${R}" stroke-width="14" fill="none"/><circle class="val" cx="75" cy="75" r="${R}" stroke-width="14" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-f)}"/>${isExam?`<line class="thr" x1="${75+R-11}" y1="75" x2="${75+R+11}" y2="75" stroke-width="3" transform="rotate(${thr*360} 75 75)"/>`:""}</svg><div class="ring-txt"><div class="bigscore">${fmt(score)}<small>su ${max}</small></div></div></div>`;}
 function resultHTML(){
   const {ex,a}=view;const isExam=a.mode==="exam",isErr=a.mode==="errsim";const s=ex.s;
-  let h=`<div class="wrap stack ${SUBJ[s].cls}"><div class="row">${view.day?`<button class="btn ghost back" data-act="daySum">← Torna al riepilogo della prova</button>`:`<button class="btn ghost back" data-act="home">← Torna alle materie</button>`}</div>
-  <section class="panel stack"><p class="eyebrow">${esc(SUBJ[s].name)} · ${isErr?"simulazione solo errori":isExam?(a.fix?"correzione della prova del 10/12":a.sc?"scenario "+a.sc+" · "+SCEN[a.sc].t.toLowerCase():a.uff?"prova ufficiale del 10/12":a.sa?"simulazione stile 1° appello":a.day?"simulazione stile esame":a.hard?"simulazione difficile":"simulazione d'esame"):"esercitazione"} · ${Math.round(a.dur/60000)} min${a.min?` (tempo impostato: ${a.min} min)`:""}</p>
+  let h=`<div class="wrap stack ${SUBJ[s].cls}"><div class="row">${view.day?`<button class="btn ghost back" data-act="daySum">← Torna al riepilogo della prova</button>`:`<button class="btn ghost back" data-act="home">← Torna indietro</button>`}</div>
+  <section class="panel stack"><p class="eyebrow">${esc(SUBJ[s].name)} · ${isErr?"simulazione solo errori":isExam?(a.paper?"prova su carta":a.fix?"correzione della prova del 10/12":a.sc?"scenario "+a.sc+" · "+SCEN[a.sc].t.toLowerCase():a.uff?"prova ufficiale del 10/12":a.sa?"simulazione stile 1° appello":a.day?"simulazione stile esame":a.hard?"simulazione difficile":"simulazione d'esame"):"esercitazione"}${a.fix?"":` · ${Math.round(a.dur/60000)} min`}${a.min?` (tempo impostato: ${a.min} min)`:""}</p>
   <div class="score-head">${ringHTML(a.score,isExam?EXAM.max:a.n,isExam)}
   <div class="stack" style="gap:6px">${isErr?`<p class="verdict">${pct(a.correct,a.n)}% di domande ora esatte</p><p class="muted">${a.correct} delle ${a.n} domande che avevi sbagliato in passato ora sono giuste. Punteggio con le regole d'esame: ${fmt(a.score)} su ${a.n}.</p>`:isExam?`<p class="verdict ${a.score>=EXAM.pass?"ok":"bad"}">${verdict(a.score)}</p><p class="muted">${a.score>=EXAM.pass?"Sopra la soglia di 18.":`Ti mancano ${fmt(EXAM.pass-a.score)} punti per arrivare a 18.`} Punteggio = esatte × 1 − errate × 0,1.</p>`:`<p class="verdict">${a.correct+a.wrong?Math.round(a.correct/(a.correct+a.wrong)*100):0}% di risposte esatte</p><p class="muted">Calcolato sulle domande a cui hai risposto. Il punteggio usa le regole d'esame.</p>`}</div></div>
   ${isExam&&a.pid?(()=>{const B=board(s);const i=B.findIndex(r=>r.code===a.pid);return `<p class="rankline">Codice <b class="mono">${esc(a.pid)}</b> · ${i+1}° su ${B.length} in graduatoria di ${esc(sname(s))}</p>`;})():""}
-  <div class="counts"><div><b style="color:var(--ok)">${a.correct}</b><span>esatte</span></div><div><b style="color:var(--bad)">${a.wrong}</b><span>errate</span></div><div><b>${a.omitted}</b><span>omesse</span></div></div></section>`;
+  <div class="counts"><div><b style="color:var(--ok)">${a.correct}</b><span>esatte</span></div><div><b style="color:var(--bad)">${a.wrong}</b><span>errate</span></div><div><b>${a.omitted}</b><span>omesse</span></div></div><div class="row">${ex.items.some(i=>i.ok!==true&&(isExam||isErr||i.checked))?`<button class="btn primary" data-act="redoBad">Rifai quelle sbagliate</button>`:""}${isExam?`<button class="btn" data-act="share">Condividi il risultato</button>`:""}</div></section>`;
+  h+=timeHTML(ex,a);
   h+=`<section class="panel stack"><h3>Per argomento</h3><div class="bars">`;
   Object.keys(a.units).sort((x,y)=>x-y).forEach(u=>{const [c,t]=a.units[u];h+=`<div class="bar-row"><span class="lab">${esc(SUBJ[s].units[u])}</span><span class="mono" style="text-align:right">${c}/${t}</span><div class="bar-track"><div class="bar-fill" style="width:${t?c/t*100:0}%"></div></div></div>`;});
   const weakest=Object.keys(a.units).filter(u=>a.units[u][1]>=2).sort((x,y)=>a.units[x][0]/a.units[x][1]-a.units[y][0]/a.units[y][1])[0];
@@ -545,8 +486,8 @@ function resultHTML(){
     if(q.t==="mc"){const L=oi=>LET[it.ord.indexOf(oi)];your=it.ans==null?"<i>nessuna</i>":`<b>${L(it.ans)})</b> ${esc(q.o[it.ans])}`;right=`<b>${L(0)})</b> ${esc(q.o[0])}`;}
     else{your=it.ans==null?"<i>nessuna</i>":`<b>${esc(it.ans)}</b>`;right=`<b>${esc(q.c[0])}</b>`;}
     h+=`<article class="review-item ${st}"><div class="qmeta"><span class="eyebrow">${i+1} · ${esc(SUBJ[s].units[q.u])}</span><span class="pill ${st==="ok"?"ok":st==="bad"?"bad":"neutral"}">${st==="ok"?"+1":st==="bad"?(isExam||isErr?"−0,1":"errata"):"0"}</span></div>
-      <p>${esc(q.q)}</p><p class="ans-line">La tua risposta: ${your}</p>${st!=="ok"?`<p class="ans-line">Risposta corretta: ${right}</p>`:""}${st==="ok"&&it.how==="typo"?`<p class="ans-line">Accettata nonostante un errore di battitura: si scrive ${right}</p>`:""}<div class="explain">${esc(q.e)}${exclHTML(q)}</div></article>`;});
-  h+=`</section><div class="row">${view.day?`<button class="btn primary" data-act="daySum">Torna al riepilogo della prova</button>`:isErr?`<button class="btn primary" data-act="errSim" data-s="${s}" ${everWrong(s).length?"":"disabled"}>Nuova simulazione solo errori</button>`:`<button class="btn primary" data-act="${isExam?(a.hard?"examHard":"exam"):"practice"}" data-s="${s}">${isExam?(a.hard?"Nuova simulazione difficile":"Nuova simulazione"):"Nuova esercitazione"}</button>`}<button class="btn" data-act="home">Torna alle materie</button></div></div>`;
+      <p>${esc(q.q)}</p><p class="ans-line">La tua risposta: ${your}</p>${st!=="ok"?`<p class="ans-line">Risposta corretta: ${right}</p>`:""}${st==="ok"&&it.how==="typo"?`<p class="ans-line">Accettata nonostante un errore di battitura: si scrive ${right}</p>`:""}<div class="explain">${esc(q.e)}${exclHTML(q)}<div>${repBtn(q.id)}</div></div></article>`;});
+  h+=`</section><div class="row">${view.day?`<button class="btn primary" data-act="daySum">Torna al riepilogo della prova</button>`:isErr?`<button class="btn primary" data-act="errSim" data-s="${s}" ${everWrong(s).length?"":"disabled"}>Nuova simulazione solo errori</button>`:`<button class="btn primary" data-act="${isExam?(a.hard?"examHard":"exam"):"practice"}" data-s="${s}">${isExam?(a.hard?"Nuova simulazione difficile":"Nuova simulazione"):"Nuova esercitazione"}</button>`}<button class="btn" data-act="home">Torna alla home</button></div></div>`;
   return h;}
 
 
@@ -607,7 +548,7 @@ function gapsSummaryHTML(){const g=gapTopics("all");const tot=answeredTot("all")
   h+=`<div class="gap-mini">${g.slice(0,3).map((x,i)=>`<button class="gap-chip ${SUBJ[x.t.s].cls}" data-act="gaps" data-s="${x.t.s}"><span class="rank">${i+1}</span><span><b>${esc(x.t.n)}</b><small>${esc(sname(x.t.s))} · ${x.pc}% esatte su ${x.n}</small></span></button>`).join("")}</div>`;
   return h+`</section>`;}
 function gapsHTML(){const s=view.gs||"all";const g=gapTopics(s);const tot=answeredTot(s);
-  let h=`<div class="wrap stack ${s!=="all"?SUBJ[s].cls:"gaps-all"}"><div><button class="btn ghost back" data-act="home">← Torna alle materie</button></div>
+  let h=`<div class="wrap stack ${s!=="all"?SUBJ[s].cls:"gaps-all"}"><div><button class="btn ghost back" data-act="home">← Torna indietro</button></div>
   <header class="page-head stack" style="gap:6px"><p class="eyebrow">Statistiche su tutte le prove fatte finora</p><h1>Le mie lacune</h1>
   <p class="lead-p">Ogni argomento è ordinato in base a quanto spesso sbagli. Per ciascuno trovi cosa ripassare, il metodo di studio più adatto e un'esercitazione mirata. Le statistiche si aggiornano a ogni prova${GLOGIN&&ACC?" e sono salvate sul tuo account":""}.</p></header>
   <div class="seg scroll" role="group" aria-label="Materia"><button data-act="gapsSubj" data-s="all" aria-pressed="${s==="all"}">Tutte</button>${ORDER.map(x=>`<button data-act="gapsSubj" data-s="${x}" aria-pressed="${x===s}">${esc(sname(x))}</button>`).join("")}</div>`;
@@ -630,7 +571,7 @@ function gapsHTML(){const s=view.gs||"all";const g=gapTopics(s);const tot=answer
 /* ------------------------------------------------------------------ PRACTICE SETUP */
 function practiceHTML(){
   const s=view.s;const sel=view.units;
-  let h=`<div class="wrap stack ${SUBJ[s].cls}"><div><button class="btn ghost back" data-act="home">← Torna alle materie</button></div>
+  let h=`<div class="wrap stack ${SUBJ[s].cls}"><div><button class="btn ghost back" data-act="home">← Torna indietro</button></div>
   <header class="page-head stack" style="gap:6px"><p class="eyebrow">Esercitazione · senza timer · correzione immediata</p><h1>${esc(SUBJ[s].name)}</h1></header>
   <section class="panel stack"><div class="row" style="justify-content:space-between"><h3>Argomenti</h3><div class="row"><button class="btn ghost small" data-act="uall">Tutti</button><button class="btn ghost small" data-act="unone">Nessuno</button></div></div><div class="units">`;
   Object.keys(SUBJ[s].units).forEach(u=>{const qs=BY[s].filter(q=>String(q.u)===u);const seen=qs.filter(q=>qstat(q.id)[0]>0).length;const r=qs.reduce((a,q)=>a+qstat(q.id)[2],0),w=qs.reduce((a,q)=>a+qstat(q.id)[1],0);
@@ -649,9 +590,9 @@ function readDayForm(){const subs=ORDER.filter(x=>{const c=document.getElementBy
   return {subs,min:+$("#d-min").value,pause:+$("#d-pause").value};}
 function dayRuleNote(){const el=document.getElementById("d-note");const m=document.getElementById("d-min");if(!el||!m)return;
   el.textContent=+m.value>EXAM.minutes?`Con più di ${EXAM.minutes} minuti le prove restano nel tuo storico ma non entrano in graduatoria.`:+m.value<EXAM.minutes?"Meno tempo dell'esame vero: un buon allenamento per la velocità.":"Stesso tempo dell'esame vero.";}
-function dayCardHTML(){return `<section class="panel day-card"><div><p class="eyebrow">Novità</p><h2>Simulazione stile esame</h2><p class="muted">Le tre prove una dopo l'altra, come il giorno dell'esame: ${EXAM.mc+EXAM.fill} domande e ${EXAM.minutes} minuti per materia, con una pausa tra una prova e l'altra. Tempo e pausa li scegli tu.</p></div><div><button class="btn primary" data-act="daySetup">Prepara la simulazione</button></div></section>`;}
+function dayCardHTML(){return `<section class="panel day-card"><div><h2>Tre prove di fila</h2><p class="muted">Le tre prove una dopo l'altra, come il giorno dell'esame: ${EXAM.mc+EXAM.fill} domande e ${EXAM.minutes} minuti per materia, con una pausa tra una prova e l'altra. Tempo e pausa li scegli tu.</p></div><div><button class="btn primary" data-act="daySetup">Prepara la simulazione</button></div></section>`;}
 function daySetupHTML(){const p=view.prefs;
-  return `<div class="wrap stack"><div><button class="btn ghost back" data-act="home">← Torna alle materie</button></div>
+  return `<div class="wrap stack"><div><button class="btn ghost back" data-act="home">← Torna indietro</button></div>
   <section class="panel stack"><div><p class="eyebrow">Simulazione stile esame</p><h2>Prepara la tua prova</h2><p class="muted">Ogni prova ha ${EXAM.mc} domande a risposta multipla e ${EXAM.fill} a completamento, con il punteggio dell'esame (+1, −0,1, 0). Le correzioni le vedi alla fine, dopo l'ultima prova.</p></div>
   <fieldset class="day-f"><legend>Prove, nell'ordine</legend><div class="day-subs">${ORDER.map((x,i)=>`<label class="unit-opt ${SUBJ[x].cls}"><input type="checkbox" id="d-s-${x}" ${p.subs.includes(x)?"checked":""}><span><b>${esc(SUBJ[x].name)}</b></span></label>`).join("")}</div></fieldset>
   <div class="day-range"><label for="d-min">Tempo per prova</label><output id="d-min-v">${p.min} min</output><input type="range" id="d-min" min="10" max="90" step="5" value="${p.min}"></div>
@@ -670,13 +611,13 @@ function pauseHTML(){const d=view.day;const nx=d.subs[d.idx];const done=dayDoneR
   if(done.length)h+=`<p class="muted small">Prove consegnate: ${done.map(a=>esc(sname(a.s))).join(", ")}. I punteggi li vedi alla fine, come all'esame.</p>`;
   return h+`</section></div>`;}
 function daySumHTML(){const d=view.day;const rows=dayDoneRows(d);const ok=rows.filter(a=>a.score>=EXAM.pass).length;
-  let h=`<div class="wrap stack"><div><button class="btn ghost back" data-act="home">← Torna alle materie</button></div>
+  let h=`<div class="wrap stack"><div><button class="btn ghost back" data-act="home">← Torna indietro</button></div>
   <section class="panel stack"><p class="eyebrow">Simulazione stile esame · ${d.min} min per prova${d.pause?` · pausa ${d.pause} min`:""}</p><h2>${ok===rows.length?"Tutte le prove superate":`${ok} prov${ok===1?"a superata":"e superate"} su ${rows.length}`}</h2>
   <div class="day-sum">${rows.map(a=>`<article class="day-row ${SUBJ[a.s].cls}"><div><b>${esc(SUBJ[a.s].name)}</b><small class="muted">${a.correct} esatte · ${a.wrong} errate · ${a.omitted} omesse · ${Math.round(a.dur/60000)} min</small></div><div class="day-score"><span class="mono">${fmt(a.score)}<small>/31</small></span><span class="pill ${a.score>=EXAM.pass?"ok":"bad"}">${verdict(a.score)}</span></div>${DAYRES[a.id]?`<button class="btn small" data-act="dayRes" data-id="${a.id}">Vedi correzione</button>`:""}</article>`).join("")}</div>
   ${d.min>EXAM.minutes?`<p class="muted small">Con ${d.min} minuti per prova queste simulazioni non entrano in graduatoria.</p>`:""}
-  <div class="row"><button class="btn primary" data-act="daySetup">Nuova simulazione stile esame</button><button class="btn" data-act="home">Torna alle materie</button></div></section></div>`;
+  <div class="row"><button class="btn primary" data-act="daySetup">Nuova simulazione stile esame</button><button class="btn" data-act="home">Torna alla home</button></div></section></div>`;
   return h;}
-function render(){const app=$("#app");if(view.name==="home")loadGB();
+function render(){const app=$("#app");document.body.dataset.v=view.name;if(view.name==="home"&&curTab()==="progressi")loadGB();
   if(view.name==="home"){app.innerHTML=homeHTML();drawGBtn();}
   else if(view.name==="exam"){app.innerHTML=examHTML();if(view.ex.timed&&!view.ex.submitted){clearInterval(tick);tick=setInterval(()=>{const left=examLeft(view.ex);const t=$("#timer");if(t){t.textContent=fmtTime(left);t.classList.toggle("low",left<5*60000);}if(left<=0){clearInterval(tick);submitExam();}},500);}
     const inp=document.querySelector(".fill input:not([disabled])");if(inp){inp.addEventListener("input",()=>{readFill();persistDraft();updateCounter();});inp.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();act(view.ex.mode==="exam"||view.ex.items[view.ex.cur].checked?"next":"check");}});}}
@@ -686,10 +627,14 @@ function render(){const app=$("#app");if(view.name==="home")loadGB();
   else if(view.name==="daySetup"){app.innerHTML=daySetupHTML();dayRuleNote();document.querySelectorAll("input[type=range]").forEach(r=>r.addEventListener("input",()=>{const o=document.getElementById(r.id+"-v");if(o)o.textContent=r.id==="d-pause"&&+r.value===0?"nessuna":r.value+" min";dayRuleNote();}));}
   else if(view.name==="pause"){app.innerHTML=pauseHTML();const d=view.day;if(d.pause>0&&d.until>Date.now()){clearInterval(tick);tick=setInterval(()=>{const left=d.until-Date.now();const t=$("#ptimer");if(t)t.textContent=fmtTime(left);if(left<=0){clearInterval(tick);dayNext();}},500);}}
   else if(view.name==="daySum")app.innerHTML=daySumHTML();
-  else if(view.name==="pregrad")app.innerHTML=pgHTML();}
+  else if(view.name==="pregrad")app.innerHTML=pgHTML();
+  else if(view.name==="flash")app.innerHTML=flashHTML();
+  else if(view.name==="form")app.innerHTML=formHTML();
+  else if(view.name==="paper")app.innerHTML=paperHTML();}
 function updateCounter(){const ex=view.ex;const el=document.querySelector(".progress-txt");if(!el)return;const n=ex.items.length,answered=ex.items.filter(x=>x.ans!=null&&x.ans!=="").length;el.textContent=el.textContent.replace(/\d+\/\d+ risposte/,answered+"/"+n+" risposte");const cell=document.querySelector(`.nav-cell[data-i="${ex.cur}"]`);if(cell&&ex.mode==="exam")cell.classList.toggle("ans",ex.items[ex.cur].ans!=null);}
 
 function act(a,d){d=d||{};
+  tickQ();if(actNew(a,d))return;
   const ex=view.ex;
   switch(a){
   case "home":go({name:"home"});break;
@@ -722,7 +667,7 @@ function act(a,d){d=d||{};
   case "gapsSubj":view.gs=d.s;render();break;
   case "lbScope":view.lbScope=d.v;render();break;
   case "lb":view.lb=d.s;render();break;
-  case "resume":{const dr=lsGet(DKEY);if(dr){go({name:"exam",ex:dr});}break;}
+  case "resume":{const dr=lsGet(DKEY);if(dr){dr._t0=Date.now();go({name:"exam",ex:dr});}break;}
   case "discard":{const dr=lsGet(DKEY);if(dr&&dr.opts&&dr.opts.day)lsSet(YKEY,null);lsSet(DKEY,null);render();break;}
   case "practice":go({name:"practice",s:d.s,units:Object.keys(SUBJ[d.s].units)});break;
   case "practiceUnit":go({name:"practice",s:d.s,units:[String(d.u)]});break;
@@ -764,12 +709,12 @@ function act(a,d){d=d||{};
 function showQuit(){const wrap=document.querySelector(".wrap");const box=document.createElement("div");box.className="confirm";box.innerHTML=`<b>Abbandonare la simulazione?</b><p>Le risposte date finora non verranno salvate.</p><div class="row"><button class="btn danger" data-act="quitYes">Abbandona</button><button class="btn ghost" data-act="quitNo">Continua la prova</button></div>`;wrap.prepend(box);window.scrollTo({top:0});}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(!b)return;if(b.classList.contains("overlay")&&e.target!==b)return;if(b.tagName==="INPUT")return;if(b.dataset.act==="quitNo"){view.ex.quitAsk=false;render();return;}e.preventDefault();act(b.dataset.act,b.dataset);});
 document.addEventListener("change",e=>{const b=e.target.closest("input[data-act]");if(b)act(b.dataset.act,b.dataset);});
-document.addEventListener("keydown",e=>{if(view.who){if(e.key==="Escape"){view.who=null;renderWho();}else if(e.key==="Enter"&&e.target.id==="who-n"){e.preventDefault();whoCreate();}return;}if(view.name!=="exam"||e.target.tagName==="INPUT"||e.target.tagName==="SELECT"||e.target.tagName==="TEXTAREA")return;const ex=view.ex;const it=ex.items[ex.cur];const q=QI[it.id];
+document.addEventListener("keydown",e=>{if(view.rep){if(e.key==="Escape"){view.rep=null;renderRep();}return;}if(view.name==="flash"&&view.i<view.L.length){if(!view.rev&&(e.key===" "||e.key==="Enter")&&e.target.tagName!=="BUTTON"){e.preventDefault();act("flip");}else if(view.rev&&e.key==="1")act("flNo");else if(view.rev&&e.key==="2")act("flOk");return;}if(view.who){if(e.key==="Escape"){view.who=null;renderWho();}else if(e.key==="Enter"&&e.target.id==="who-n"){e.preventDefault();whoCreate();}return;}if(view.name!=="exam"||e.target.tagName==="INPUT"||e.target.tagName==="SELECT"||e.target.tagName==="TEXTAREA")return;const ex=view.ex;const it=ex.items[ex.cur];const q=QI[it.id];
   if(e.key==="ArrowRight"){act("next");}else if(e.key==="ArrowLeft"){act("prev");}
   else if(q.t==="mc"&&/^[a-eA-E1-5]$/.test(e.key)&&!it.checked){const k=/\d/.test(e.key)?+e.key-1:"abcde".indexOf(e.key.toLowerCase());if(k<it.ord.length)act("choose",{o:it.ord[k]});}});
 window.addEventListener("pagehide",()=>{if(view.name==="exam"){readFill();persistDraft();}});
 
 window.__sim={fillMatch,TP,TOPICS,BANK,checkFill,parseNum,norm,buildExam,EXAM,P:()=>P};
-render();initCloud();flush();loadGIS();pullAcct();if(location.hash==="#privacy"){view.who={step:"privacy"};renderWho();}
+applyUI();render();if("serviceWorker" in navigator&&location.protocol==="https:"&&location.hostname.endsWith("github.io"))navigator.serviceWorker.register("sw.js").catch(()=>{});initCloud();flush();loadGIS();pullAcct();if(location.hash==="#privacy"){view.who={step:"privacy"};renderWho();}
 })();
 </script>

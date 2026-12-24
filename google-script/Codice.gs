@@ -7,6 +7,7 @@
  *  - Errori    : una riga per ogni argomento sbagliato o lasciato in bianco
  *  - Riepilogo : classifiche per materia, simulazioni al giorno, argomenti più sbagliati
  *
+ *  - Segnalazioni : domande segnalate dagli studenti (senza nome)
  *  - Pre-graduatoria : esami superati e voti del 1° appello dichiarati dagli studenti (con nome: foglio privato)
  *  - Account   : studenti che hanno fatto "Accedi con Google" e i loro progressi salvati
  *
@@ -31,6 +32,7 @@ function doPost(e) {
   try {
     const d = JSON.parse(e.postData.contents);
     if (d && d.act === 'pregrad') return json(pregrad(d));   // pre-graduatoria del primo appello
+    if (d && d.act === 'segnala') return json(segnala(d));   // segnalazioni sulle domande
     if (d && d.act) return json(account(d));   // accesso con Google e progressi salvati
     if (!valido(d)) return testo('scartato');
 
@@ -319,4 +321,27 @@ function pregrad(d) {
     sh.appendRow(riga.concat([1]));
   }
   return { ok: 1, pts: punti, n: n };
+}
+
+/* =====================================================================
+ * SEGNALAZIONI: errori nelle domande, inviate senza nome
+ * ===================================================================== */
+const TIPI_SEGN = ['Risposta sbagliata', 'Testo poco chiaro', 'Sinonimo non accettato', 'Altro'];
+function segnala(d) {
+  if (!/^[A-Za-z0-9_-]{2,16}$/.test(String(d.id)) || TIPI_SEGN.indexOf(d.k) < 0) return { err: 'dati' };
+  const cache = CacheService.getScriptCache();
+  const n = Number(cache.get('segn')) || 0;
+  if (n >= 200) return { err: 'limite' };   // al massimo 200 ogni 6 ore
+  cache.put('segn', String(n + 1), 21600);
+  const ss = foglio();
+  let sh = ss.getSheetByName('Segnalazioni');
+  if (!sh) {
+    sh = ss.insertSheet('Segnalazioni');
+    sh.appendRow(['Data', 'ID domanda', 'Problema', 'Nota', 'Controllata']);
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, 5).setFontWeight('bold').setBackground('#0d2f52').setFontColor('#ffffff');
+  }
+  const nota = String(d.n || '').slice(0, 300);
+  sh.appendRow([new Date(), d.id, d.k, /^[=+\-@]/.test(nota) ? "'" + nota : nota, '']);
+  return { ok: 1 };
 }

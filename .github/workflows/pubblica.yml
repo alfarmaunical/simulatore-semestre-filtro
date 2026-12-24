@@ -23,7 +23,7 @@ jobs:
       - name: Costruisci la pagina
         run: |
           python3 sorgenti/build.py
-          mkdir -p _sito && cp index.html _sito/ && cp -r simulazioni tombola _sito/ && cp *.pdf _sito/ && touch _sito/.nojekyll
+          mkdir -p _sito && cp index.html _sito/ && cp -r simulazioni tombola _sito/ && cp *.pdf *.png sw.js manifest.webmanifest _sito/ && touch _sito/.nojekyll
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
