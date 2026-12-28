@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Giornata d'esame Alfarma</title>
+<meta name="description" content="Simulazione completa della giornata d'esame del semestre filtro: Chimica, Fisica e Biologia, 31 domande e 50 minuti ciascuna, con pause e correzione finale.">
+<link rel="icon" href="../icona-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&family=Figtree:wght@400;500;600&display=swap">
+<style>
+/* Layout: colonna singola, barra fissa con timer, filigrana Alfarma fissa dietro al contenuto */
+:root{
+  --bg:#f2f5f9; --card:#ffffff; --fg:#14283a; --muted:#566879; --line:#d5dde7;
+  --brand:#134b73; --brand-soft:#7596b9; --tint:#e3ebf4; --on-brand:#ffffff;
+  --ok:#17784a; --ok-bg:#dff2e7; --ko:#b3372b; --ko-bg:#fbe5e2; --warn:#a15c00; --warn-bg:#fdecc8; --wm:.08;
+  --display:'Outfit',system-ui,sans-serif; --body:'Figtree',system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1923; --card:#152534; --fg:#e5edf4; --muted:#93a5b6; --line:#2a3e51;
+  --brand:#8fb4da; --brand-soft:#5d86b0; --tint:#1b3148; --on-brand:#0e1923;
+  --ok:#6cd39b; --ok-bg:#14372a; --ko:#ff8f84; --ko-bg:#3d1f1c; --warn:#f2bf6a; --warn-bg:#3b2d12; --wm:.1; color-scheme:dark}}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.5;margin:0;
+  padding-block:0 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:var(--wm);
+  background:url("logo.png") center 55%/min(80vw,520px) no-repeat}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) body::before{filter:brightness(1.7)}}
+.wrap{position:relative;z-index:1;max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:14px;padding-top:18px}
+header{display:flex;align-items:center;gap:14px}
+header img{height:54px;width:auto}
+h1{font-family:var(--display);font-weight:600;font-size:1.5rem;line-height:1.15;margin:0;color:var(--brand);text-wrap:balance}
+h2{font-family:var(--display);font-weight:500;font-size:1.15rem;margin:0 0 10px}
+.sub{color:var(--muted);font-size:.9rem;margin:2px 0 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.rules{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+.rules li{display:flex;justify-content:space-between;gap:14px;padding-bottom:8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.rules li:last-child{border:0;padding:0}
+.rules b{color:var(--brand);text-align:right}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:12px 18px;cursor:pointer;background:var(--brand);color:var(--on-brand)}
+button.ghost{background:transparent;color:var(--brand);border:1px solid var(--brand-soft)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible,input:focus-visible,.nb:focus-visible{outline:3px solid var(--brand-soft);outline-offset:2px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line);
+  margin:0 calc(-1*max(16px,env(safe-area-inset-left,0px)));padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px))}
+.top-in{max-width:720px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.timer{font-family:var(--display);font-size:1.6rem;font-weight:600;font-variant-numeric:tabular-nums;color:var(--brand);line-height:1}
+.timer.low{color:var(--ko)}
+.stat{color:var(--muted);font-size:.85rem;text-align:right}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:6px}
+.nb{padding:0;height:40px;border-radius:8px;background:var(--card);color:var(--fg);border:1.5px solid var(--line);font-variant-numeric:tabular-nums;position:relative}
+.nb.done{background:var(--tint);border-color:var(--brand-soft);color:var(--brand)}
+.nb.cur{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand)}
+.nb.flag::after{content:"";position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:var(--warn)}
+.nb.ok{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)}
+.nb.ko{background:var(--ko-bg);border-color:var(--ko);color:var(--ko)}
+.nb.om{background:var(--card);border-style:dashed;color:var(--muted)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:.8rem;margin-top:10px}
+.tag{font-size:.75rem;letter-spacing:.06em;text-transform:uppercase;color:var(--brand);font-weight:600}
+.q{font-family:var(--display);font-size:1.2rem;line-height:1.35;margin:6px 0 14px;text-wrap:pretty}
+.opts{display:flex;flex-direction:column;gap:8px}
+.ans{display:flex;gap:12px;align-items:flex-start;text-align:left;width:100%;background:var(--card);color:var(--fg);border:1.5px solid var(--line);border-radius:10px;padding:11px 14px;font-weight:400}
+.ans b{flex:none;width:26px;height:26px;border-radius:50%;background:var(--tint);color:var(--brand);display:grid;place-items:center;font-size:.8rem}
+.ans span{min-width:0;overflow-wrap:anywhere}
+.ans.sel{border-color:var(--brand);background:var(--tint)}
+.ans.ok{border-color:var(--ok);background:var(--ok-bg)}.ans.ok b{background:var(--ok);color:var(--on-brand)}
+.ans.ko{border-color:var(--ko);background:var(--ko-bg)}.ans.ko b{background:var(--ko);color:var(--on-brand)}
+.fill{width:100%;font:inherit;font-size:1.05rem;padding:12px 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--fg)}
+.nav{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:16px}
+.fb{margin-top:14px;padding:12px 14px;border-radius:10px;font-size:.95rem;border-left:4px solid var(--line);background:var(--tint)}
+.fb.ok{background:var(--ok-bg);border-color:var(--ok)}.fb.ko{background:var(--ko-bg);border-color:var(--ko)}.fb.om{background:var(--warn-bg);border-color:var(--warn)}
+.fb strong{display:block;margin-bottom:2px}
+.fb button{margin-top:8px;padding:7px 12px;font-size:.85rem}
+.score{font-family:var(--display);font-size:3.2rem;font-weight:600;line-height:1;color:var(--brand);font-variant-numeric:tabular-nums}
+.brk{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.brk div{background:var(--tint);border-radius:10px;padding:10px 12px;font-variant-numeric:tabular-nums}
+.brk small{display:block;color:var(--muted);font-size:.78rem}
+.brk b{font-family:var(--display);font-size:1.3rem}
+.confirm{background:var(--warn-bg);border-radius:10px;padding:12px 14px;margin-top:14px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.tabs button{padding:8px 14px}
+.tabs button.on{background:var(--brand);color:var(--on-brand)}
+.tabs button:not(.on){background:transparent;color:var(--brand);border:1px solid var(--brand-soft)}
+.bigtimer{font-family:var(--display);font-size:3.4rem;font-weight:600;color:var(--brand);font-variant-numeric:tabular-nums;line-height:1;margin:6px 0}
+.steps{display:flex;gap:6px;margin:0;padding:0;list-style:none}
+.steps li{flex:1;text-align:center;font-size:.78rem;padding:6px 4px;border-radius:8px;background:var(--tint);color:var(--muted)}
+.steps li.on{background:var(--brand);color:var(--on-brand);font-weight:600}
+.steps li.past{color:var(--ok)}
+table.lb{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:.92rem}
+table.lb th{font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);text-align:right;padding:6px 6px;border-bottom:1px solid var(--line)}
+table.lb th:nth-child(2){text-align:left}
+table.lb td{padding:8px 6px;text-align:right;border-bottom:1px solid var(--line)}
+table.lb td:nth-child(2){text-align:left;overflow-wrap:anywhere}
+table.lb tr.me td{background:var(--tint);font-weight:600}
+.lbw{overflow-x:auto}
+main{display:flex;flex-direction:column;gap:14px}
+footer{text-align:center;color:var(--muted);font-size:.78rem}
+footer a{color:var(--brand)}
+@media (max-width:420px){.bigtimer{font-size:2.8rem}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="top" id="top" hidden><div class="top-in"><div><div class="tag" id="tsub"></div><div class="timer" id="tm">50:00</div></div><div class="stat" id="st"></div></div></div>
+<div class="wrap">
+  <header>
+    <img alt="Alfarma Unical" src="logo.png">
+    <div><h1>Giornata d'esame</h1><p class="sub">Simulazione completa · semestre filtro</p></div>
+  </header>
+  <main id="app"></main>
+  <footer>Alfarma Unical · materiale di studio per gli studenti</footer>
+</div>
+
+<script src="domande.js"></script>
+<script>
+// ===== Configurazione =====
+// Per attivare la graduatoria condivisa incolla qui l'indirizzo dell'app Google Apps Script.
+var LB_URL="";
+var EXAM_SEC=50*60, BREAK_SEC=30*60, KEY="alfarma_giornata_esame_v1", PEN=0.1, PASS=18;
+var SUBJ=[
+ {id:"chim",name:"Chimica e propedeutica biochimica",short:"Chimica",Q:CHIM},
+ {id:"fis",name:"Fisica",short:"Fisica",Q:FIS},
+ {id:"bio",name:"Biologia",short:"Biologia",Q:BIO}
+];
+var L="ABCDE",app=document.getElementById('app'),topBar=document.getElementById('top'),tm=document.getElementById('tm'),stEl=document.getElementById('st'),tsub=document.getElementById('tsub');
+var S=null,tick=null,view={cur:0,tab:0,rev:0,lb:null};
+
+// ===== Utilità =====
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function strip(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
+function norm(s){return strip(s).replace(/[-–−_]/g,' ').replace(/[.,;:!?'’"()]/g,' ').replace(/\s+/g,' ').trim()}
+function fmt(n){return (Math.round(n*100)/100).toFixed(1).replace('.',',')}
+function mmss(sec){sec=Math.max(0,sec);var m=Math.floor(sec/60),s=sec%60;return (m<10?'0':'')+m+':'+(s<10?'0':'')+s}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function load(){try{var d=JSON.parse(localStorage.getItem(KEY)||'null');return d&&d.phase?d:null}catch(e){return null}}
+function fresh(){return {phase:"intro",subj:0,until:0,ans:[{},{},{}],flag:[{},{},{}],over:[{},{},{}],done:[false,false,false],nick:null,pid:null,sent:false}}
+function given(s,i){var a=S.ans[s][i];return a!==undefined&&a!==null&&String(a).trim()!==''}
+// Legge il numero scritto; accetta anche le migliaia separate da punto o spazio (15.680, 15 680)
+function numsOf(t){
+  var c=String(t).replace(/−|–/g,'-').trim(),out=[];
+  var m=c.replace(',','.').match(/-?\d+(\.\d+)?/);if(m)out.push(parseFloat(m[0]));
+  var k=c.match(/-?\d{1,3}(?:[. \u00a0]\d{3})+(?!\d)/);if(k)out.push(parseFloat(k[0].replace(/[. \u00a0]/g,'')));
+  return out;
+}
+function verdict(s,i){
+  if(!given(s,i))return 0;var q=SUBJ[s].Q[i],a=S.ans[s][i];
+  if(q.t==="m"){var ok=Array.isArray(q.a)?q.a.indexOf(a)>-1:a===q.a;return ok?1:-1}
+  if(S.over[s][i])return 1;
+  if(q.num&&numsOf(a).some(function(x){return q.num.some(function(p){return Math.abs(x-p[0])<=p[1]})}))return 1;
+  var n=norm(a).replace(/^(un|uno|una|il|lo|la|l|di|dei|delle|del|della|gli|le|i)\s+/,'');
+  return q.a.some(function(x){return norm(x)===n})?1:-1;
+}
+function tally(s){var r={ok:0,ko:0,om:0},n=SUBJ[s].Q.length;for(var i=0;i<n;i++){var v=verdict(s,i);if(v>0)r.ok++;else if(v<0)r.ko++;else r.om++}r.pt=Math.round((r.ok-PEN*r.ko)*100)/100;return r}
+function voto(pt){return pt>=31?"30 e lode":String(Math.max(0,Math.min(30,Math.round(pt))))}
+function total(){var t=0;for(var s=0;s<3;s++)t+=tally(s).pt;return Math.round(t*100)/100}
+
+// ===== Flusso: intro → prova → pausa → prova → pausa → prova → risultati =====
+function advance(){ // porta lo stato al momento attuale (anche dopo ricarica o schermo spento)
+  var guard=0;
+  while(guard++<10){
+    var now=Date.now();
+    if(S.phase==="exam"&&now>=S.until){S.done[S.subj]=true;if(S.subj===2){S.phase="result"}else{S.phase="break";S.until=S.until+BREAK_SEC*1000}continue}
+    if(S.phase==="break"&&now>=S.until){S.subj++;S.phase="exam";S.until=S.until+EXAM_SEC*1000;view.cur=0;continue}
+    break;
+  }
+}
+function begin(){var t=Date.now();S=fresh();S.phase="exam";S.subj=0;S.until=t+EXAM_SEC*1000;S.pid=Math.random().toString(36).slice(2,10);S.nick=nick();view.cur=0;save();render();run()}
+function nick(){var A=["Aquila","Barbagianni","Camoscio","Delfino","Falco","Gufo","Lince","Lupo","Orso","Pantera","Riccio","Volpe","Airone","Cervo","Tasso","Gazza"],B=["Curioso","Brillante","Tenace","Veloce","Sereno","Astuto","Paziente","Audace","Preciso","Instancabile"];
+  return A[Math.floor(Math.random()*A.length)]+" "+B[Math.floor(Math.random()*B.length)]+" "+(100+Math.floor(Math.random()*900))}
+function run(){clearInterval(tick);tick=setInterval(step,500);step()}
+function step(){
+  var before=S.phase+S.subj;advance();
+  if(S.phase+S.subj!==before){save();render()}
+  if(S.phase==="exam"||S.phase==="break"){
+    var left=Math.round((S.until-Date.now())/1000);
+    if(S.phase==="exam"){tm.textContent=mmss(left);tm.classList.toggle('low',left<=300)}
+    var bt=document.getElementById('bt');if(bt)bt.textContent=mmss(left);
+  }else if(S.phase==="result"){clearInterval(tick)}
+}
+function skipBreak(){S.until=Date.now();step()} // solo per esercitarsi: accorcia la pausa
+
+// ===== Schermate =====
+function stepsBar(){var h='<ul class="steps">';for(var s=0;s<3;s++){var c=S.done[s]?'past':(S.phase==="exam"&&S.subj===s?'on':'');h+='<li class="'+c+'">'+(S.done[s]?'✓ ':'')+SUBJ[s].short+'</li>'}return h+'</ul>'}
+function render(){
+  if(S.phase==="intro")return intro();
+  if(S.phase==="exam")return exam();
+  if(S.phase==="break")return pause();
+  return result();
+}
+function intro(){
+  topBar.hidden=true;var saved=load();
+  var h='<div class="card"><h2>Come si svolge la giornata</h2><ul class="rules">'+
+   '<li><span>Prove</span><b>Chimica, Fisica, Biologia (in quest\'ordine)</b></li>'+
+   '<li><span>Domande per prova</span><b>31 (15 multiple + 16 a completamento)</b></li>'+
+   '<li><span>Tempo per prova</span><b>50 minuti</b></li>'+
+   '<li><span>Pausa tra una prova e l\'altra</span><b>30 minuti</b></li>'+
+   '<li><span>Risposta esatta</span><b>+1 punto</b></li>'+
+   '<li><span>Risposta errata</span><b>−0,1 punti</b></li>'+
+   '<li><span>Risposta omessa</span><b>0 punti</b></li>'+
+   '<li><span>Soglia per superare la prova</span><b>18/30</b></li>'+
+   '<li><span>Punteggio massimo (3 prove)</span><b>93</b></li></ul></div>'+
+   '<div class="card"><h2>Prima di iniziare</h2>'+
+   '<p class="sub" style="margin:0 0 8px;font-size:.95rem">Sono 3 ore e 30 minuti in totale. Tieni a portata di mano solo penna e carta per i calcoli, niente appunti. Il tempo scorre anche se chiudi la pagina: se la riapri riprendi dal punto giusto.</p>'+
+   '<p class="sub" style="margin:0 0 8px;font-size:.95rem">I risultati e le correzioni compaiono solo alla fine delle tre prove, come all\'esame. Nelle domande a completamento scrivi una sola parola o un solo numero.</p>'+
+   '<p class="sub" style="margin:0;font-size:.85rem">Il regolamento 2026/27 prevede 21 domande a risposta multipla e 10 a completamento. Qui usi i secondi appelli dello scorso anno, che ne hanno 15 e 16.</p>'+
+   '<div class="actions"><button id="go">Inizia la giornata</button>'+(saved&&saved.phase!=="intro"?'<button class="ghost" id="resume">Riprendi quella in corso</button>':'')+'</div></div>';
+  app.innerHTML=h;
+  document.getElementById('go').onclick=begin;
+  var r=document.getElementById('resume');if(r)r.onclick=function(){S=saved;advance();save();render();run()};
+}
+function paintStat(){var n=0,t=SUBJ[S.subj].Q.length;for(var i=0;i<t;i++)if(given(S.subj,i))n++;stEl.textContent='Risposte '+n+' / '+t}
+function exam(){
+  topBar.hidden=false;var s=S.subj,Q=SUBJ[s].Q,i=view.cur,q=Q[i];
+  tsub.textContent="Prova "+(s+1)+" di 3 · "+SUBJ[s].short;paintStat();
+  var left=Math.round((S.until-Date.now())/1000);tm.textContent=mmss(left);
+  var h=stepsBar()+'<div class="card"><div class="grid">';
+  for(var k=0;k<Q.length;k++)h+='<button class="nb'+(given(s,k)?' done':'')+(S.flag[s][k]?' flag':'')+(k===i?' cur':'')+'" data-k="'+k+'" aria-label="Domanda '+(k+1)+'">'+(k+1)+'</button>';
+  h+='</div><div class="legend"><span>Azzurro: risposta data</span><span>● Da rivedere</span></div></div>';
+  h+='<div class="card"><div class="tag">Domanda '+(i+1)+' di '+Q.length+' · '+(q.t==="m"?'Risposta multipla':'Completamento')+'</div><p class="q">'+esc(q.q)+'</p>';
+  if(q.t==="m"){h+='<div class="opts">';q.o.forEach(function(o,k){h+='<button class="ans'+(S.ans[s][i]===k?' sel':'')+'" data-o="'+k+'"><b>'+L[k]+'</b><span>'+esc(o)+'</span></button>'});h+='</div>'}
+  else h+='<label for="fill" class="sub">La tua risposta</label><input id="fill" class="fill" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="'+esc(S.ans[s][i]||'')+'">';
+  h+='<div class="nav"><button class="ghost" id="clr"'+(given(s,i)?'':' disabled')+'>Cancella risposta</button><button class="ghost" id="flg">'+(S.flag[s][i]?'Togli segnalibro':'Segna da rivedere')+'</button></div>';
+  h+='<div class="nav"><button class="ghost" id="pv"'+(i===0?' disabled':'')+'>Indietro</button><button id="nx"'+(i===Q.length-1?' disabled':'')+'>Avanti</button></div></div>';
+  h+='<div class="card"><div class="actions" style="margin:0"><button class="ghost" id="fin">Consegna questa prova</button><button class="ghost" id="abd">Abbandona la simulazione</button></div><div id="cf"></div></div>';
+  app.innerHTML=h;
+  [].forEach.call(document.querySelectorAll('.nb'),function(b){b.onclick=function(){view.cur=+b.dataset.k;exam();window.scrollTo(0,0)}});
+  [].forEach.call(document.querySelectorAll('.ans'),function(b){b.onclick=function(){var k=+b.dataset.o;if(S.ans[s][i]===k)delete S.ans[s][i];else S.ans[s][i]=k;save();exam()}});
+  var f=document.getElementById('fill');
+  if(f)f.oninput=function(){S.ans[s][i]=f.value;save();paintStat();document.getElementById('clr').disabled=!given(s,i);document.querySelectorAll('.nb')[i].classList.toggle('done',given(s,i))};
+  document.getElementById('clr').onclick=function(){delete S.ans[s][i];save();exam()};
+  document.getElementById('flg').onclick=function(){S.flag[s][i]=!S.flag[s][i];save();exam()};
+  document.getElementById('pv').onclick=function(){view.cur--;exam();window.scrollTo(0,0)};
+  document.getElementById('nx').onclick=function(){view.cur++;exam();window.scrollTo(0,0)};
+  document.getElementById('abd').onclick=function(){
+    document.getElementById('cf').innerHTML='<div class="confirm"><p style="margin:0 0 8px">Se abbandoni perdi tutte le risposte date finora. Vuoi ricominciare da capo?</p><div class="actions" style="margin:0"><button id="yes2">Sì, abbandona</button><button class="ghost" id="no2">Continua la prova</button></div></div>';
+    document.getElementById('yes2').onclick=function(){clearInterval(tick);S=fresh();view={cur:0,tab:0,rev:0,lb:null};save();render()};
+    document.getElementById('no2').onclick=function(){document.getElementById('cf').innerHTML=''};
+  };
+  document.getElementById('fin').onclick=function(){
+    var om=0;for(var k=0;k<Q.length;k++)if(!given(s,k))om++;
+    document.getElementById('cf').innerHTML='<div class="confirm"><p style="margin:0 0 8px">'+(om?'Hai '+om+' domande senza risposta (0 punti ciascuna). ':'')+'Vuoi consegnare ora? Dopo la consegna non puoi più tornare a questa prova.</p><div class="actions" style="margin:0"><button id="yes">Sì, consegna</button><button class="ghost" id="no">Continua la prova</button></div></div>';
+    document.getElementById('yes').onclick=function(){S.until=Date.now();step()};
+    document.getElementById('no').onclick=function(){document.getElementById('cf').innerHTML=''};
+  };
+}
+function pause(){
+  topBar.hidden=true;var n=S.subj+1;
+  var h=stepsBar()+'<div class="card"><div class="tag">Pausa</div><h2 style="margin-top:4px">'+SUBJ[S.subj].short+' consegnata</h2>'+
+   '<p class="sub" style="font-size:.95rem">La prova di '+SUBJ[n].name+' parte da sola quando finisce la pausa.</p>'+
+   '<div class="bigtimer" id="bt">'+mmss(Math.round((S.until-Date.now())/1000))+'</div>'+
+   '<p class="sub">Alzati, bevi, non guardare gli appunti. Il punteggio si vede solo alla fine della giornata.</p>'+
+   '<div class="actions"><button class="ghost" id="skip">Salta la pausa (solo per esercitarsi)</button></div></div>';
+  app.innerHTML=h;document.getElementById('skip').onclick=skipBreak;
+}
+
+// ===== Risultati, correzione, graduatoria =====
+function result(){
+  topBar.hidden=true;var tot=total(),T=[0,1,2].map(tally);
+  var h='<div class="card"><div class="tag">Risultato della giornata</div><div class="score">'+fmt(tot)+' <span style="font-size:1.2rem;color:var(--muted)">/ 93</span></div><div class="brk">';
+  for(var s=0;s<3;s++){var ok=T[s].pt>=PASS;h+='<div><small>'+SUBJ[s].short+'</small><b>'+fmt(T[s].pt)+'</b><small>voto '+voto(T[s].pt)+' · <span style="color:var(--'+(ok?'ok':'ko')+')">'+(ok?'superata':'non superata')+'</span></small></div>'}
+  h+='</div><p class="sub" style="margin:10px 0 0;font-size:.82rem">Il voto è il punteggio arrotondato a intero. La soglia per superare ogni prova è 18/30.</p>'+
+   '<div class="actions"><button class="ghost" id="again">Ricomincia da capo</button></div></div>';
+  if(LB_URL)h+='<div class="card" id="lbcard"></div>';
+  h+='<div class="card"><h2>Correzione</h2><div class="tabs">';
+  for(var t=0;t<3;t++)h+='<button class="'+(view.tab===t?'on':'')+'" data-t="'+t+'">'+SUBJ[t].short+'</button>';
+  h+='</div><div class="grid">';
+  var Q=SUBJ[view.tab].Q;
+  for(var k=0;k<Q.length;k++){var v=verdict(view.tab,k);h+='<button class="nb '+(v>0?'ok':v<0?'ko':'om')+(k===view.rev?' cur':'')+'" data-k="'+k+'" aria-label="Domanda '+(k+1)+'">'+(k+1)+'</button>'}
+  h+='</div><div class="legend"><span>Verde: esatta</span><span>Rosso: errata</span><span>Tratteggio: omessa</span></div></div>'+review(view.tab,view.rev);
+  app.innerHTML=h;
+  document.getElementById('again').onclick=function(){S=fresh();view={cur:0,tab:0,rev:0,lb:null};save();render()};
+  [].forEach.call(document.querySelectorAll('.tabs button'),function(b){b.onclick=function(){view.tab=+b.dataset.t;view.rev=0;result()}});
+  [].forEach.call(document.querySelectorAll('.grid .nb'),function(b){b.onclick=function(){view.rev=+b.dataset.k;result()}});
+  var ov=document.getElementById('ov');if(ov)ov.onclick=function(){S.over[view.tab][view.rev]=true;save();result()};
+  var uo=document.getElementById('uo');if(uo)uo.onclick=function(){delete S.over[view.tab][view.rev];save();result()};
+  var p=document.getElementById('rp'),n=document.getElementById('rn');
+  if(p)p.onclick=function(){view.rev--;result()};if(n)n.onclick=function(){view.rev++;result()};
+  lbDraw();
+}
+function review(s,i){
+  var q=SUBJ[s].Q[i],v=verdict(s,i),a=S.ans[s][i],h='<div class="card"><div class="tag">'+SUBJ[s].short+' · domanda '+(i+1)+'</div><p class="q">'+esc(q.q)+'</p>';
+  if(q.t==="m"){
+    var right=Array.isArray(q.a)?q.a:[q.a];h+='<div class="opts">';
+    q.o.forEach(function(o,k){var c=right.indexOf(k)>-1?' ok':(a===k?' ko':'');h+='<div class="ans'+c+'"><b>'+L[k]+'</b><span>'+esc(o)+'</span></div>'});h+='</div>';
+  }else h+='<p style="margin:0 0 6px"><span class="sub">La tua risposta:</span> <b>'+(given(s,i)?esc(a):'nessuna')+'</b></p><p style="margin:0"><span class="sub">Risposta attesa:</span> <b>'+esc(q.ans)+'</b></p>';
+  var cls=v>0?'ok':v<0?'ko':'om',tx=v>0?'Esatta: +1 punto':v<0?'Errata: −0,1 punti':'Omessa: 0 punti';
+  h+='<div class="fb '+cls+'"><strong>'+tx+'</strong>'+esc(q.e);
+  if(q.t==="c"&&given(s,i)&&v<0)h+='<br><button class="ghost" id="ov">La mia risposta era equivalente: segna come esatta</button>';
+  if(q.t==="c"&&S.over[s][i])h+='<br><button class="ghost" id="uo">Annulla: segna di nuovo come errata</button>';
+  h+='</div><div class="nav"><button class="ghost" id="rp"'+(i===0?' disabled':'')+'>Precedente</button><button class="ghost" id="rn"'+(i===SUBJ[s].Q.length-1?' disabled':'')+'>Successiva</button></div></div>';
+  return h;
+}
+function payload(){var T=[0,1,2].map(tally);return {id:S.pid,nick:S.nick,chim:T[0].pt,fis:T[1].pt,bio:T[2].pt,total:total()}}
+function lbDraw(){
+  var c=document.getElementById('lbcard');if(!c)return;
+  c.innerHTML='<h2>Graduatoria anonima</h2><p class="sub" style="font-size:.95rem;margin:0 0 8px">Il tuo nome in graduatoria è <b>'+esc(S.nick)+'</b>. Nessun altro dato viene inviato.</p><div id="lbbody" class="lbw"><p class="sub">Caricamento…</p></div><div class="actions"><button class="ghost" id="lbr">Aggiorna</button></div>';
+  document.getElementById('lbr').onclick=function(){lbLoad()};
+  if(!S.sent)lbSend().then(function(){lbLoad()});else lbLoad();
+}
+function lbSend(){
+  return fetch(LB_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(payload())})
+   .then(function(r){return r.text()}).then(function(){S.sent=true;save()}).catch(function(){});
+}
+function lbLoad(){
+  var b=document.getElementById('lbbody');if(!b)return;
+  fetch(LB_URL+(LB_URL.indexOf('?')>-1?'&':'?')+'pid='+encodeURIComponent(S.pid)+'&t='+Date.now()).then(function(r){return r.json()}).then(function(rows){
+    rows=(rows||[]).filter(function(r){return r&&typeof r.total==='number'}).sort(function(a,b){return b.total-a.total});
+    if(!rows.length){b.innerHTML='<p class="sub">Ancora nessun risultato in graduatoria.</p>';return}
+    var h='<table class="lb"><thead><tr><th>#</th><th>Nome</th><th>Chim</th><th>Fis</th><th>Bio</th><th>Tot</th></tr></thead><tbody>';
+    rows.slice(0,50).forEach(function(r,k){h+='<tr class="'+(r.me?'me':'')+'"><td>'+(k+1)+'</td><td>'+esc(r.nick||'Anonimo')+'</td><td>'+fmt(+r.chim||0)+'</td><td>'+fmt(+r.fis||0)+'</td><td>'+fmt(+r.bio||0)+'</td><td>'+fmt(+r.total||0)+'</td></tr>'});
+    var me=rows.findIndex(function(r){return r.me});
+    h+='</tbody></table><p class="sub" style="margin:8px 0 0;font-size:.85rem">'+rows.length+' partecipanti'+(me>-1?' · tu sei al '+(me+1)+'° posto':'')+'. Punteggio massimo 93.</p>';
+    b.innerHTML=h;
+  }).catch(function(){b.innerHTML='<p class="sub">Non riesco a raggiungere la graduatoria in questo momento. Riprova con Aggiorna.</p>'});
+}
+
+// ===== Avvio =====
+(function(){
+  S=load();
+  if(!S||S.phase==="intro"){S=fresh();intro();return}
+  advance();save();render();run();
+})();
+</script>
+</body>
+</html>
