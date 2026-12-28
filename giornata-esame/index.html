@@ -15,7 +15,7 @@
   --ok:#17784a; --ok-bg:#dff2e7; --ko:#b3372b; --ko-bg:#fbe5e2; --warn:#a15c00; --warn-bg:#fdecc8; --wm:.08;
   --display:'Outfit',system-ui,sans-serif; --body:'Figtree',system-ui,sans-serif;
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+@media (prefers-color-scheme:dark){:root{
   --bg:#0e1923; --card:#152534; --fg:#e5edf4; --muted:#93a5b6; --line:#2a3e51;
   --brand:#8fb4da; --brand-soft:#5d86b0; --tint:#1b3148; --on-brand:#0e1923;
   --ok:#6cd39b; --ok-bg:#14372a; --ko:#ff8f84; --ko-bg:#3d1f1c; --warn:#f2bf6a; --warn-bg:#3b2d12; --wm:.1; color-scheme:dark}}
@@ -25,7 +25,7 @@ body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px
   padding-block:0 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:var(--wm);
   background:url("logo.png") center 55%/min(80vw,520px) no-repeat}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) body::before{filter:brightness(1.7)}}
+@media (prefers-color-scheme:dark){:root body::before{background-image:url("logo-scuro.png")}}
 .wrap{position:relative;z-index:1;max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:14px;padding-top:18px}
 header{display:flex;align-items:center;gap:14px}
 header img{height:54px;width:auto}
@@ -105,7 +105,7 @@ footer a{color:var(--brand)}
 <div class="top" id="top" hidden><div class="top-in"><div><div class="tag" id="tsub"></div><div class="timer" id="tm">50:00</div></div><div class="stat" id="st"></div></div></div>
 <div class="wrap">
   <header>
-    <img alt="Alfarma Unical" src="logo.png">
+    <picture><source srcset="logo-scuro.png" media="(prefers-color-scheme:dark)"><img alt="Alfarma Unical" src="logo.png"></picture>
     <div><h1>Giornata d'esame</h1><p class="sub">Simulazione completa · semestre filtro</p></div>
   </header>
   <main id="app"></main>
